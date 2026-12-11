@@ -4,6 +4,32 @@
 // 第一版（格子戰鬥）的存檔格式不同，整合後開新存檔，舊的不轉
 const SAVE_KEY = 'rebirth-terminal-save-v2';
 const OLD_SAVE_KEY = 'rebirth-terminal-save-v1';
+// 前作《靈魂結算終端》的存檔（同一個網域），用來決定這一款的開場
+const META_KEY = 'soul_terminal_meta';
+// 六種開場：依前作的結局。沒玩過前作的人走「解約」
+const OPENINGS = {
+  quit: { name: '解約・回到人間', from: '前作選了「解約」', gift: '沒有額外加成；第一次爬到第 7 層會想起自己的名字（記憶碎片 +8）。',
+    lines: ['你忘了一切。', '只記得一個夢：一座塔，你一直往上爬。', '夢裡有人說，爬到第七層，你會想起自己的名字。'] },
+  stay: { name: '留下・轉正', from: '前作選了「留下・轉正」', gift: '辦公室裡還有庫存：記憶碎片 +10。',
+    lines: ['你的辦公室搬到了塔的中層。', '工單照常進來，咖啡照常是冷的。', '窗外有東西在敲玻璃。一下、兩下，越來越近。', '你決定下樓，從第一層重新爬上來，看看那是什麼。'] },
+  flip: { name: '掀桌・叛逃', from: '前作選了「掀桌・叛逃」', gift: '跟死對頭一起逃出來的手感還在：所有招式傷害永久 +1。',
+    lines: ['你和死對頭扯斷了工牌，帶著紅線逃出終端。', '董事會停了你們的補給。從現在起，你是叛逃者。', '唯一的出路在塔頂。'] },
+  move: { name: '轉部門', from: '前作選了「轉部門」', gift: '你看過檔案室最後一頁：所有招式的墨水永久 +10%。',
+    lines: ['新部門在結算塔的地下室。', '你在塔裡第一次看見的影子，和檔案室最後一頁那個沒乾的手印，一樣大。', '影子往上走了。你跟了上去。'] },
+  wake: { name: '醒來', from: '前作選了「醒來」', gift: '兔子名片還在口袋裡：第一世全隊生命上限 +6。',
+    lines: ['你在病床上醒來，又在這裡醒來。', '口袋裡有一張兔子的名片，背面畫著一個記號。', '塔門上刻著同一個記號。'] },
+  fired: { name: '被資遣', from: '前作被資遣', gift: '你知道被打是什麼感覺：全隊生命永久 +3。',
+    lines: ['你被資遣了，但你沒有消失。', '你醒來的時候，站在塔裡，身上掛著工單紀錄。你是「呆帳靈魂」，是被打的那一邊。', '一條紅線從天花板垂下來，纏上你的手腕，把你從怪物那一側拉了回來。', '月老的聲音：「這次換你往上爬。」'] },
+};
+const metaOpenings = () => {
+  let m = null;
+  try { m = JSON.parse(localStorage.getItem(META_KEY)); } catch (e) { /* 讀不到就當沒玩過 */ }
+  if (!m) return [];
+  const f = m.finales || {}, e = m.endings || {}, got = [];
+  for (const k of ['stay', 'flip', 'move', 'wake', 'quit']) if (f[k]) got.push(k);
+  if (Object.keys(e).some((k) => /laidoff|fired/.test(k) && e[k])) got.push('fired');
+  return got;
+};
 
 const $ = (sel) => document.querySelector(sel);
 const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
@@ -68,6 +94,7 @@ const Game = {
       eq: {},          // 誰身上穿什麼 { id: { weapon, charm } }
       regulars: { zhang: { act: 0, choices: [] }, kai: { act: 0, choices: [] } },
       life: null,
+      opening: 'quit', // 開場（依前作結局）
       ended: false,
     };
   },
@@ -146,8 +173,30 @@ const Game = {
       { label: '確定，開新的靈魂', cls: 'danger', action: () => this.confirmNew(false) },
       { label: '取消', action: () => this.showTitle() },
     ] });
+    const got = metaOpenings();
+    if (got.length > 1) return this.story(['終端讀到了你在「靈魂結算終端」留下的紀錄。', '你上一次是怎麼離開那裡的？'], null, { speaker: '終端', choices:
+      got.map((k) => ({ label: OPENINGS[k].name, action: () => this.startOpening(k) })) });
+    this.startOpening(got[0] || 'quit');
+  },
+
+  startOpening(key) {
+    const O = OPENINGS[key];
     this.save = this.newSave();
+    const s = this.save;
+    s.opening = key;
+    if (key === 'stay') s.fragments += 10;
+    if (key === 'flip') s.perm.dmg += 1;
+    if (key === 'move') s.perm.ink += 1;
+    if (key === 'wake') s.boons.soulExtra = 1;
+    if (key === 'fired') s.perm.hp += 1;
     this.persist();
+    this.story([
+      ...O.lines,
+      `（${key === 'quit' && !metaOpenings().length ? '沒有前作紀錄，預設開場' : O.from}。${O.gift}）`,
+    ], () => this.intro(), { speaker: `序章・${O.name}`, sprite: null });
+  },
+
+  intro() {
     this.story([
       '你的生命體徵已歸零。',
       '這裡是「靈魂結算終端」。不過，董事會的名冊上已經沒有你了。',
@@ -434,6 +483,8 @@ const Game = {
     const lines = [`第 ${f} 層　突破！（擊倒 ${r.kills}、經驗 ${r.exp}）`, ...karma];
     const rec = this.debtRecord();
     if (rec) lines.push(rec);
+    // 解約開場：第一次爬到第 7 層想起名字
+    if (s.opening === 'quit' && f === 7 && !s.nameBack) { s.nameBack = true; s.fragments += 8; lines.push('第七層。你突然想起了自己的名字，還有簽合約那天的天氣。（記憶碎片 +8）'); }
     // 經驗給今世和派遣同事；前世之影停在死前的等級
     for (const m of L.party) {
       if (m.tag === TAGS.shadow) continue;
