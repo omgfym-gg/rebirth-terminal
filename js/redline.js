@@ -2160,6 +2160,9 @@ function heroFrame(h, now) {
   return [h.anim.a.sheet, i];
 }
 
+// 殘骸魔王比一般神魔大一圈
+const REMNANT_SCALE = 1.4;
+
 function drawUnit(u, now) {
   if (u.dead && u.side === 'enemy') { const k = (now - u.deadAt) / 600; if (k >= 1) return; g.globalAlpha = 1 - k; }
   if (u.dead && u.side === 'ally') return drawSoul(u, now);
@@ -2178,17 +2181,19 @@ function drawUnit(u, now) {
     const pose = u.flash > now ? 2 : lunging ? 1 : 0;
     const statue = u.stun && !u.stunTxt;
     // 狀態直接畫在身上：凍住偏藍、石像整隻變灰、燃燒偏紅、現出原形描金邊
-    let f = u.frozen ? 'saturate(0.3) brightness(1.3) hue-rotate(160deg)' : statue ? 'grayscale(1) brightness(0.95) contrast(1.25)' : u.tint ? 'sepia(1) saturate(6) hue-rotate(-50deg) brightness(0.7) contrast(1.3)' : u.burn ? 'sepia(0.35) saturate(1.6) brightness(1.05)' : '';
+    // 前任神魔的殘骸：借可玩神魔的圖，染成發黑的紫色，和玩家那一位分得出來
+    let f = u.frozen ? 'saturate(0.3) brightness(1.3) hue-rotate(160deg)' : statue ? 'grayscale(1) brightness(0.95) contrast(1.25)' : u.tint ? 'sepia(1) saturate(6) hue-rotate(-50deg) brightness(0.7) contrast(1.3)' : u.burn ? 'sepia(0.35) saturate(1.6) brightness(1.05)' : u.heroArt ? 'grayscale(0.6) sepia(0.7) hue-rotate(220deg) saturate(2.4) brightness(0.62) contrast(1.35)' : '';
     if (u.exposed && !u.dead) { const c = Math.floor(now / 160) % 2 ? '#ffc040' : '#fff0a0'; f += ` drop-shadow(3px 0 0 ${c}) drop-shadow(-3px 0 0 ${c}) drop-shadow(0 -3px 0 ${c})`; }
     if (f) g.filter = f;
     const bob = u.moving ? Math.abs(Math.sin(now / 90)) * 5 : 0;
     // 恐懼：身體一直發抖
     const shake = u.fear && !u.dead && !statue && !u.frozen ? (Math.floor(now / 50) % 2 ? 2 : -2) : 0;
     const sx = x + lx * (u.face === 1 ? -1 : 1) + shake, sy = y - bob, opt = { flip: u.faceL ? u.face === 1 : u.face !== 1, white };
-    drawArt(g, 'u:' + u.sprite, 'pose', pose, sx, sy, 1, opt);
+    if (u.heroArt) drawArt(g, u.heroArt, pose === 2 ? 'hurt' : pose === 1 ? 'punch' : 'pose', pose ? 1 : 0, sx, sy, REMNANT_SCALE, opt);
+    else drawArt(g, 'u:' + u.sprite, 'pose', pose, sx, sy, 1, opt);
     g.filter = 'none';
     // 石化層數：從腳往上慢慢變灰
-    if (u.stone && !statue && !u.dead) {
+    if (u.stone && !statue && !u.dead && !u.heroArt) {
       const [w, h] = UNIT_ART[u.sprite], ch = Math.round(h * u.stone / 3);
       g.save(); g.beginPath(); g.rect(sx - w, sy - ch, w * 2, ch + 4); g.clip();
       g.filter = 'grayscale(1) brightness(0.95) contrast(1.25)'; drawArt(g, 'u:' + u.sprite, 'pose', pose, sx, sy, 1, opt); g.restore();
@@ -2198,7 +2203,7 @@ function drawUnit(u, now) {
   }
   g.globalAlpha = 1;
   if (u.dead) return;
-  const top = u.y - (u.side === 'ally' ? ART[u.art].sheets.pose[2] : UNIT_ART[u.sprite][1]) - 12;
+  const top = u.y - (u.side === 'ally' ? ART[u.art].sheets.pose[2] : u.heroArt ? ART[u.heroArt].sheets.pose[2] * REMNANT_SCALE : UNIT_ART[u.sprite][1]) - 12;
   g.fillStyle = '#000'; g.fillRect(u.x - 30, top - 2, 60, 9);
   g.fillStyle = u.side === 'ally' ? '#5fd35f' : '#e05050'; g.fillRect(u.x - 29, top - 1, 58 * u.hp / u.maxHp, 7);
   g.font = 'bold 15px sans-serif'; g.textAlign = 'center';
@@ -2212,7 +2217,7 @@ function drawUnit(u, now) {
     if (aimed) { g.fillStyle = Math.floor(now / 250) % 2 ? '#ff4050' : '#ffb0b0'; g.fillRect(u.x - 52, top - 26, 6, 16); g.fillRect(u.x - 52, top - 7, 6, 5); }
   } else {
     // 敵人頭上只放本名，要打誰看「說明」
-    g.fillStyle = u.boss ? '#ffb040' : u.elite ? '#ffd080' : '#ff8a8a'; g.fillText(u.name, u.x, top - 8);
+    g.fillStyle = u.heroArt ? '#c890ff' : u.boss ? '#ffb040' : u.elite ? '#ffd080' : '#ff8a8a'; g.fillText(u.name, u.x, top - 8);
   }
   if (u.side === 'enemy') {
     // 身上的狀態排成一列小字
@@ -2230,7 +2235,7 @@ function px(x, y, c, n = 1) { g.fillStyle = c; g.fillRect(Math.round(x / 4) * 4,
 function pixGlyph(rows, x, y, c, s = 4) { g.fillStyle = c; rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '#') g.fillRect(Math.round(x + i * s), Math.round(y + j * s), s, s); }); }
 const GLYPH_Z = ['####', '..#.', '.#..', '####'], GLYPH_Q = ['.##.', '#..#', '..#.', '.#..', '....', '.#..'], GLYPH_STAR = ['.#.', '###', '.#.'];
 function statusFx(u, x, y, now, statue) {
-  const [w, h] = UNIT_ART[u.sprite], top = y - h, seed = foes.indexOf(u) * 13.7;
+  const [w, h] = u.heroArt ? ART[u.heroArt].sheets.pose.slice(1, 3).map(v => v * REMNANT_SCALE) : UNIT_ART[u.sprite], top = y - h, seed = foes.indexOf(u) * 13.7;
   // 被封印的靈魂：藍色小魂繞著他飄
   const held = heroes.filter((hh) => hh.sealed && hh.sealedBy === u).length;
   for (let i = 0; i < held; i++) { const a = now / 700 + i * Math.PI * 2 / held, ox = Math.cos(a) * (w / 2 + 10), oy = Math.sin(a) * 10; const c = Math.sin(a) > 0 ? '#a0d0ff' : '#6090d0'; px(x + ox - 4, top + h * 0.45 + oy, c, 2); px(x + ox - 4, top + h * 0.45 + oy - 4, c, 2); px(x + ox, top + h * 0.45 + oy - 8, '#e0f0ff'); }
@@ -2573,7 +2578,7 @@ function renderHelp() {
 }
 window.__s = () => ({ run, heroes, foes, hits, path, chains, who, skillIdx, busy });
 // 測試用：直接觸發倒下、敵人行動、出招
-window.__rl = { fall, setIntent, enemyTurn, newRound, go, apply, freeSouls, soulHits, winFloor, setPath: (pts) => { path = pts; } };
+window.__rl = { fall, setIntent, enemyTurn, newRound, go, apply, freeSouls, soulHits, winFloor, setPath: (pts) => { path = pts; }, foes: () => foes };
 requestAnimationFrame(render);
 return { HEROES, GROWTH, SKILL_LV, TALENT_LV, PICK_LV, FOES, GEAR, SLOT, SIDE, ALL_IDS, start, stop, canUse, gearBox, gearOffer, showBox, hideBox, artImg: (id, h) => artImg(id, h) };
 })();
