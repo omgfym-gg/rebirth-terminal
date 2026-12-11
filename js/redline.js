@@ -1812,18 +1812,28 @@ function gearPickFor(store, hid, sl, back) {
   });
   $('.box .gback').onclick = back;
 }
-// 掉落：從 ids 裡選一件放進背包；那一格空著就直接裝上，接著可以整理裝備
+// 掉落：從 ids 裡選一件放進背包，再自己選要給誰裝上，接著可以整理裝備
 function gearOffer(store, ids, title, next, nextText = '繼續') {
   if (!ids.length) return next();
   const forWho = (id) => GEAR[id].own ? HEROES[GEAR[id].own].name + '專屬' : GEAR[id].kind === '神器' ? '神族能用' : '魔族能用';
   showBox(`<h2>${title}</h2><p>選一件帶走：</p>
     ${ids.map((id) => { const it = GEAR[id]; return `<button class="btn opt gget" data-id="${id}" style="border-color:${it.color}">【${SLOT[it.slot]}】<b style="color:${it.color}">${it.n}</b>（${it.rank}・${it.kind}・${forWho(id)}）<br>${it.d}</button>`; }).join('')}`);
   document.querySelectorAll('.box .gget').forEach((b) => b.onclick = () => {
-    const id = b.dataset.id; store.bag.push(id);
-    const hid = store.heroes.find((h) => canUse(h, id, store.anyKind && store.anyKind(h)) && !(store.eq[h] || {})[GEAR[id].slot]);
-    if (hid) { store.eq[hid] = store.eq[hid] || {}; store.eq[hid][GEAR[id].slot] = id; }
-    store.save();
-    gearBox(store, next, nextText);
+    const id = b.dataset.id; store.bag.push(id); store.save();
+    gearGive(store, id, () => gearBox(store, next, nextText));
+  });
+}
+// 拿到的裝備先進背包，玩家自己點要給誰裝上（或先收著）
+function gearGive(store, id, back) {
+  const it = GEAR[id], sl = it.slot, can = store.heroes.filter((h) => canUse(h, id, store.anyKind && store.anyKind(h)));
+  showBox(`<h2>${SLOT[sl]}：<b style="color:${it.color}">${it.n}</b></h2><p class="muted">已放進背包。要給誰裝上？</p>
+    ${can.map((h) => { const cur = GEAR[(store.eq[h] || {})[sl]];
+      return `<button class="btn opt ggive" data-h="${h}"><b style="color:${HEROES[h].color}">${HEROES[h].name}</b>・${cur ? `換下<b style="color:${cur.color}">${cur.n}</b>` : '這格空著'}</button>`; }).join('') || '<p class="muted">這一隊沒有人能用，先收在背包。</p>'}
+    <button class="btn wide ggive" data-h="" style="margin-top:8px">先放背包</button>`);
+  document.querySelectorAll('.box .ggive').forEach((b) => b.onclick = () => {
+    const h = b.dataset.h;
+    if (h) { store.eq[h] = store.eq[h] || {}; store.eq[h][sl] = id; store.save(); }
+    back();
   });
 }
 // 換了裝備，場上的神魔也要更新（例如出招說明、線的樣子）
@@ -2150,6 +2160,9 @@ function heroFrame(h, now) {
   return [h.anim.a.sheet, i];
 }
 
+// 殘骸魔王比一般神魔大一圈
+const REMNANT_SCALE = 1.4;
+
 function drawUnit(u, now) {
   if (u.dead && u.side === 'enemy') { const k = (now - u.deadAt) / 600; if (k >= 1) return; g.globalAlpha = 1 - k; }
   if (u.dead && u.side === 'ally') return drawSoul(u, now);
@@ -2166,15 +2179,31 @@ function drawUnit(u, now) {
     const lunging = u.lunge && now - u.lunge < 360;
     const lx = lunging ? -30 * Math.sin((now - u.lunge) / 360 * Math.PI) : 0;
     const pose = u.flash > now ? 2 : lunging ? 1 : 0;
-    if (u.frozen) g.filter = 'saturate(0.3) brightness(1.3) hue-rotate(160deg)';
-    else if (u.tint) g.filter = 'sepia(1) saturate(6) hue-rotate(-50deg) brightness(0.7) contrast(1.3)';
+    const statue = u.stun && !u.stunTxt;
+    // 狀態直接畫在身上：凍住偏藍、石像整隻變灰、燃燒偏紅、現出原形描金邊
+    // 前任神魔的殘骸：借可玩神魔的圖，染成發黑的紫色，和玩家那一位分得出來
+    let f = u.frozen ? 'saturate(0.3) brightness(1.3) hue-rotate(160deg)' : statue ? 'grayscale(1) brightness(0.95) contrast(1.25)' : u.tint ? 'sepia(1) saturate(6) hue-rotate(-50deg) brightness(0.7) contrast(1.3)' : u.burn ? 'sepia(0.35) saturate(1.6) brightness(1.05)' : u.heroArt ? 'grayscale(0.6) sepia(0.7) hue-rotate(220deg) saturate(2.4) brightness(0.62) contrast(1.35)' : '';
+    if (u.exposed && !u.dead) { const c = Math.floor(now / 160) % 2 ? '#ffc040' : '#fff0a0'; f += ` drop-shadow(3px 0 0 ${c}) drop-shadow(-3px 0 0 ${c}) drop-shadow(0 -3px 0 ${c})`; }
+    if (f) g.filter = f;
     const bob = u.moving ? Math.abs(Math.sin(now / 90)) * 5 : 0;
-    drawArt(g, 'u:' + u.sprite, 'pose', pose, x + lx * (u.face === 1 ? -1 : 1), y - bob, 1, { flip: u.faceL ? u.face === 1 : u.face !== 1, white });
+    // 恐懼：身體一直發抖
+    const shake = u.fear && !u.dead && !statue && !u.frozen ? (Math.floor(now / 50) % 2 ? 2 : -2) : 0;
+    const sx = x + lx * (u.face === 1 ? -1 : 1) + shake, sy = y - bob, opt = { flip: u.faceL ? u.face === 1 : u.face !== 1, white };
+    if (u.heroArt) drawArt(g, u.heroArt, pose === 2 ? 'hurt' : pose === 1 ? 'punch' : 'pose', pose ? 1 : 0, sx, sy, REMNANT_SCALE, opt);
+    else drawArt(g, 'u:' + u.sprite, 'pose', pose, sx, sy, 1, opt);
     g.filter = 'none';
+    // 石化層數：從腳往上慢慢變灰
+    if (u.stone && !statue && !u.dead && !u.heroArt) {
+      const [w, h] = UNIT_ART[u.sprite], ch = Math.round(h * u.stone / 3);
+      g.save(); g.beginPath(); g.rect(sx - w, sy - ch, w * 2, ch + 4); g.clip();
+      g.filter = 'grayscale(1) brightness(0.95) contrast(1.25)'; drawArt(g, 'u:' + u.sprite, 'pose', pose, sx, sy, 1, opt); g.restore();
+      g.fillStyle = '#d8d8d8'; for (let i = -w / 2 + 4; i < w / 2 - 4; i += 8) g.fillRect(Math.round(sx + i), Math.round(sy - ch + ((i * 7) & 4)), 4, 4);
+    }
+    if (!u.dead) statusFx(u, sx, sy, now, statue);
   }
   g.globalAlpha = 1;
   if (u.dead) return;
-  const top = u.y - (u.side === 'ally' ? ART[u.art].sheets.pose[2] : UNIT_ART[u.sprite][1]) - 12;
+  const top = u.y - (u.side === 'ally' ? ART[u.art].sheets.pose[2] : u.heroArt ? ART[u.heroArt].sheets.pose[2] * REMNANT_SCALE : UNIT_ART[u.sprite][1]) - 12;
   g.fillStyle = '#000'; g.fillRect(u.x - 30, top - 2, 60, 9);
   g.fillStyle = u.side === 'ally' ? '#5fd35f' : '#e05050'; g.fillRect(u.x - 29, top - 1, 58 * u.hp / u.maxHp, 7);
   g.font = 'bold 15px sans-serif'; g.textAlign = 'center';
@@ -2188,7 +2217,7 @@ function drawUnit(u, now) {
     if (aimed) { g.fillStyle = Math.floor(now / 250) % 2 ? '#ff4050' : '#ffb0b0'; g.fillRect(u.x - 52, top - 26, 6, 16); g.fillRect(u.x - 52, top - 7, 6, 5); }
   } else {
     // 敵人頭上只放本名，要打誰看「說明」
-    g.fillStyle = u.boss ? '#ffb040' : u.elite ? '#ffd080' : '#ff8a8a'; g.fillText(u.name, u.x, top - 8);
+    g.fillStyle = u.heroArt ? '#c890ff' : u.boss ? '#ffb040' : u.elite ? '#ffd080' : '#ff8a8a'; g.fillText(u.name, u.x, top - 8);
   }
   if (u.side === 'enemy') {
     // 身上的狀態排成一列小字
@@ -2198,6 +2227,93 @@ function drawUnit(u, now) {
     let tx = u.x - tags.reduce((a, t) => a + t[1].length * 14 + 4, 0) / 2;
     for (const [, t, c] of tags) { g.fillStyle = '#000'; g.fillRect(tx - 1, top + 9, t.length * 14 + 2, 16); g.fillStyle = c; g.fillText(t, tx, top + 22); tx += t.length * 14 + 4; }
     g.textAlign = 'center';
+  }
+}
+
+// 敵人身上的狀態特效（全部用 4px 方塊畫，手機上也看得出來）
+function px(x, y, c, n = 1) { g.fillStyle = c; g.fillRect(Math.round(x / 4) * 4, Math.round(y / 4) * 4, 4 * n, 4); }
+function pixGlyph(rows, x, y, c, s = 4) { g.fillStyle = c; rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '#') g.fillRect(Math.round(x + i * s), Math.round(y + j * s), s, s); }); }
+const GLYPH_Z = ['####', '..#.', '.#..', '####'], GLYPH_Q = ['.##.', '#..#', '..#.', '.#..', '....', '.#..'], GLYPH_STAR = ['.#.', '###', '.#.'];
+function statusFx(u, x, y, now, statue) {
+  const [w, h] = u.heroArt ? ART[u.heroArt].sheets.pose.slice(1, 3).map(v => v * REMNANT_SCALE) : UNIT_ART[u.sprite], top = y - h, seed = foes.indexOf(u) * 13.7;
+  // 被封印的靈魂：藍色小魂繞著他飄
+  const held = heroes.filter((hh) => hh.sealed && hh.sealedBy === u).length;
+  for (let i = 0; i < held; i++) { const a = now / 700 + i * Math.PI * 2 / held, ox = Math.cos(a) * (w / 2 + 10), oy = Math.sin(a) * 10; const c = Math.sin(a) > 0 ? '#a0d0ff' : '#6090d0'; px(x + ox - 4, top + h * 0.45 + oy, c, 2); px(x + ox - 4, top + h * 0.45 + oy - 4, c, 2); px(x + ox, top + h * 0.45 + oy - 8, '#e0f0ff'); }
+  // 燃燒：身上冒火，輪數越多火越多，再加往上飄的火星
+  if (u.burn) {
+    const n = Math.min(2 + u.burn, 5);
+    g.globalAlpha = 0.9;
+    for (let i = 0; i < n; i++) {
+      const fx = x - w * 0.4 + (w * 0.8) * (i + 0.5) / n, fy = y - h * (0.05 + ((i * 37 + 11) % 45) / 100), rows = 3 + Math.round(2 + 2 * Math.sin(now / 90 + i * 1.9));
+      for (let k = 0; k < rows; k++) {
+        const t = k / rows, bw = t < 0.3 ? 3 : t < 0.65 ? 2 : 1, sway = Math.round(Math.sin(now / 110 + k * 0.7 + i) * t * 1.5) * 4;
+        const cx = fx + sway - bw * 2, cy = fy - k * 4;
+        px(cx, cy, t > 0.7 ? '#ff3a10' : '#ff7a20', bw);
+        if (t < 0.5 && bw > 1) px(cx + 4, cy, '#ffe060');
+      }
+    }
+    g.globalAlpha = 1;
+    for (let i = 0; i < 4; i++) { const k = (now / 700 + i * 0.27 + seed) % 1; g.globalAlpha = 1 - k; px(x + Math.sin(i * 2.3 + k * 4) * w * 0.4, y - h * 0.3 - k * h * 0.9, k < 0.5 ? '#ffd040' : '#ff6020'); }
+    g.globalAlpha = 1;
+  }
+  // 石像：灰色身體上加裂痕，偶爾掉碎石
+  if (statue) {
+    g.fillStyle = '#7a7a7a'; g.fillRect(x - w / 2 - 4, y - 6, w + 8, 10); g.fillStyle = '#a8a8a8'; g.fillRect(x - w / 2 - 4, y - 6, w + 8, 3); g.fillStyle = '#505050'; g.fillRect(x - w / 2 - 4, y + 2, w + 8, 2);
+    g.fillStyle = '#3a3a3a';
+    for (let c = 0; c < 3; c++) { let cx = x - w * 0.25 + c * w * 0.25, cy = top + h * (0.2 + c * 0.2); for (let k = 0; k < 5; k++) { g.fillRect(Math.round(cx), Math.round(cy), 4, 6); cx += (k % 2 ? -4 : 4); cy += 5; } }
+    const k = (now / 900 + seed) % 1; g.globalAlpha = 1 - k; px(x + w * 0.3, top + h * 0.5 + k * h * 0.5, '#909090'); px(x - w * 0.2, top + h * 0.7 + ((k + 0.5) % 1) * h * 0.3, '#b0b0b0'); g.globalAlpha = 1;
+  }
+  // 睡著：頭上飄 Z；被黏住：身上滴黏液
+  if (u.stun && u.stunTxt) {
+    if (u.stunTxt === '黏住了') { for (let i = 0; i < 5; i++) { const dx = x - w * 0.4 + i * w * 0.2, len = 2 + ((now / 300 + i * 1.7) % 3); g.fillStyle = '#90e050'; g.fillRect(Math.round(dx), Math.round(top + h * 0.35), 6, len * 4); g.fillRect(Math.round(dx) - 1, Math.round(top + h * 0.35 + len * 4), 8, 6); } }
+    else for (let i = 0; i < 3; i++) { const k = (now / 1400 + i / 3) % 1; g.globalAlpha = k < 0.8 ? 1 : (1 - k) * 5; pixGlyph(GLYPH_Z, x + w * 0.3 + k * 22, top + 10 - k * 34, '#e0e8ff', 3 + Math.round(k * 2)); }
+    g.globalAlpha = 1;
+  }
+  // 凍住：整隻包在冰塊裡
+  if (u.frozen) {
+    g.fillStyle = 'rgba(170,225,255,0.28)'; g.fillRect(x - w / 2 - 6, top - 6, w + 12, h + 8);
+    g.fillStyle = '#d8f4ff'; g.fillRect(x - w / 2 - 6, top - 6, w + 12, 4); g.fillRect(x - w / 2 - 6, top - 6, 4, h + 8); g.fillRect(x + w / 2 + 2, top - 6, 4, h + 8);
+    g.fillStyle = '#ffffff'; g.fillRect(x - w / 2, top, 4, 16); g.fillRect(x - w / 2 + 6, top, 10, 4);
+    if (Math.floor(now / 400) % 3 === 0) px(x + w * 0.3, top + h * 0.3, '#ffffff');
+  } else if (u.frost) {
+    // 冰霜：身邊飄雪花，腳下結霜
+    for (let i = 0; i < u.frost * 2; i++) { const k = (now / 1600 + i * 0.37 + seed) % 1; px(x - w * 0.5 + ((i * 29) % 100) / 100 * w, top - 10 + k * (h + 10), i % 2 ? '#ffffff' : '#a0e0ff'); }
+    g.fillStyle = '#c8f0ff'; for (let i = -w / 2; i < w / 2; i += 8) g.fillRect(Math.round(x + i), y - 4 - ((i * 3) & 4), 6, 4 + ((i * 3) & 4));
+  }
+  // 恐懼：腳下冒紫黑色的霧，頭邊冒冷汗
+  if (u.fear) {
+    for (let i = 0; i < 5; i++) { const k = (now / 1000 + i * 0.2) % 1; g.globalAlpha = 0.7 * (1 - k); px(x - w * 0.4 + i * w * 0.2 + Math.sin(k * 6 + i) * 6, y - k * h * 0.6, i % 2 ? '#6030a0' : '#a070e0', 2); }
+    g.globalAlpha = 1;
+    const k = (now / 800) % 1; px(x + w * 0.4, top + 14 + k * 14, '#b0e0ff', 2); px(x + w * 0.4, top + 10 + k * 14, '#ffffff');
+  }
+  // 錯亂：頭上轉圈的星星
+  if (u.confused) for (let i = 0; i < 3; i++) { const a = now / 300 + i * Math.PI * 2 / 3; pixGlyph(GLYPH_STAR, x + Math.cos(a) * (w * 0.5 + 6) - 6, top + 8 + Math.sin(a) * 8, Math.sin(a) > 0 ? '#ffe040' : '#c0a020'); }
+  // 迷途：頭上紅色問號，層數越多越多個
+  if (u.lost) for (let i = 0; i < u.lost; i++) { const a = -now / 900 + i * Math.PI * 2 / u.lost; pixGlyph(GLYPH_Q, x + Math.cos(a) * (w / 2 + 10) - 6, top + h * 0.4 + Math.sin(a) * 12 - 9, Math.sin(a) > 0 ? '#ff4050' : '#a02030', 3); }
+  // 紅線：腰上纏著一圈紅線
+  if (u.red) {
+    const cy = top + h * 0.55;
+    for (let i = 0; i <= 24; i++) { const t = i / 24, ex = x - w * 0.45 + t * w * 0.9, ey = cy + Math.sin(t * Math.PI) * 8 + Math.sin(now / 150 + t * 8) * 2; px(ex, ey, '#ff3060'); }
+    const sw = Math.sin(now / 250) * 4; px(x + w * 0.45, cy + 4, '#ff3060'); px(x + w * 0.45 + 4 + sw, cy + 8, '#ff3060'); px(x + w * 0.45 + 6 + sw * 1.5, cy + 12, '#ff5c8d');
+  }
+  // 七日之期：白色的瞄準框框住他
+  if (u.mark) {
+    const p = Math.floor(now / 300) % 2 ? 0 : 3, l = x - w / 2 - 6 - p, r = x + w / 2 + 6 + p, tp = top - 6 - p, bt = y + 2 + p;
+    g.fillStyle = '#e8e8ff';
+    for (const [cx, cy, sx2, sy2] of [[l, tp, 1, 1], [r, tp, -1, 1], [l, bt, 1, -1], [r, bt, -1, -1]]) { g.fillRect(sx2 > 0 ? cx : cx - 14, sy2 > 0 ? cy : cy - 4, 14, 4); g.fillRect(sx2 > 0 ? cx : cx - 4, sy2 > 0 ? cy : cy - 14, 4, 14); }
+  }
+  // 現出原形：身邊閃金光
+  if (u.exposed) for (let i = 0; i < 3; i++) { const k = (now / 500 + i / 3) % 1, a = i * 2.1 + seed; g.globalAlpha = 1 - k; pixGlyph(GLYPH_STAR, x + Math.cos(a) * w * 0.5 - 6, top + h * 0.5 + Math.sin(a) * h * 0.4 - k * 10, '#ffd040'); }
+  g.globalAlpha = 1;
+  // 生死簿：兩團紫色鬼火繞著他
+  if (u.book) for (let i = 0; i < 2; i++) { const a = now / 600 + i * Math.PI, ox = x + Math.cos(a) * (w / 2 + 8), oy = top + h * 0.3 + Math.sin(a) * 8, fl = Math.floor(now / 120 + i) % 2; px(ox - 8, oy, '#5030b0', 4); px(ox - 4, oy - 4, '#8a70ff', 2); px(ox - 4, oy - 8, '#8a70ff', 2); px(ox - 4 + fl * 4, oy - 12, '#c0b0ff'); px(ox - fl * 4, oy - 16, '#e0d8ff'); }
+  // 關在隔間：前面一排紫色隔板
+  if (u.trapped) {
+    g.fillStyle = 'rgba(120,60,170,0.85)';
+    const l = x - w / 2 - 8, r = x + w / 2 + 8;
+    g.fillRect(l, top - 8, r - l, 6); g.fillRect(l, y - 6, r - l, 6);
+    for (let bx = l; bx <= r - 5; bx += Math.max(14, (r - l) / 4)) g.fillRect(Math.round(bx), top - 8, 5, h + 8);
+    g.fillRect(r - 5, top - 8, 5, h + 8);
   }
 }
 
@@ -2462,7 +2578,7 @@ function renderHelp() {
 }
 window.__s = () => ({ run, heroes, foes, hits, path, chains, who, skillIdx, busy });
 // 測試用：直接觸發倒下、敵人行動、出招
-window.__rl = { fall, setIntent, enemyTurn, newRound, go, apply, freeSouls, soulHits, winFloor, setPath: (pts) => { path = pts; } };
+window.__rl = { fall, setIntent, enemyTurn, newRound, go, apply, freeSouls, soulHits, winFloor, setPath: (pts) => { path = pts; }, foes: () => foes };
 requestAnimationFrame(render);
 return { HEROES, GROWTH, SKILL_LV, TALENT_LV, PICK_LV, FOES, GEAR, SLOT, SIDE, ALL_IDS, start, stop, canUse, gearBox, gearOffer, showBox, hideBox, artImg: (id, h) => artImg(id, h) };
 })();
