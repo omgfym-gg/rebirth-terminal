@@ -451,8 +451,9 @@ function artSheet(job, sheet) {
   const img = ArtImages[key];
   return img.complete && img.naturalWidth ? { img, fw: spec[1], fh: spec[2] } : null;
 }
-function preloadArt() {
-  for (const job in ART) for (const sheet in ART[job].sheets) artSheet(job, sheet);
+// 一開始只先抓每位的待機圖（選角、卡片用）；整套動作圖等到真的要上場再抓，手機第一次打開少下載好幾 MB
+function preloadArt(jobs) {
+  for (const job of jobs || Object.keys(ART)) if (ART[job]) for (const sheet in ART[job].sheets) if (jobs || sheet === 'pose') artSheet(job, sheet);
 }
 preloadArt();
 

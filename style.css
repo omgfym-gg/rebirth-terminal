@@ -108,7 +108,7 @@ canvas.board { width: 100%; height: auto; border: 2px solid var(--line); touch-a
 .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; min-height: 48px; }
 .actions .btn { padding: 8px 4px; font-size: 14px; }
 .actions .btn.active { border-color: var(--gold); background: #3a3420; }
-.actions .btn.glow { border-color: var(--gold); animation: glow 0.8s infinite alternate; }
+.actions .btn.glow, .acts .btn.glow { border-color: var(--gold); animation: glow 0.8s infinite alternate; }
 @keyframes glow { from { box-shadow: 0 0 0 transparent; } to { box-shadow: 0 0 10px var(--gold); } }
 .log { margin-top: 8px; font-size: 13px; color: var(--muted); min-height: 80px; }
 .log div:first-child { color: var(--text); }
@@ -116,6 +116,7 @@ canvas.board { width: 100%; height: auto; border: 2px solid var(--line); touch-a
 /* 職業卡片 */
 .card.job { align-items: flex-start; text-align: left; gap: 4px; cursor: pointer; }
 div.card.job { cursor: default; margin-top: 8px; }
+.card.job .more { color: var(--gold); }
 .card.job .quote { color: var(--muted); font-style: italic; }
 .tag { display: inline-block; font-size: 11px; padding: 0 4px; margin-right: 4px; border: 1px solid var(--accent); color: var(--accent); }
 .tag.ult { border-color: var(--gold); color: var(--gold); }
@@ -190,7 +191,7 @@ details summary { color: var(--accent); }
 details p { margin: 4px 0; }
 
 /* 聲音開關：戰鬥畫面放在上方列，其他畫面放右上角 */
-.sound.corner { position: fixed; top: 8px; right: 8px; z-index: 4; padding: 4px 8px; font-size: 16px; border-bottom-width: 2px; opacity: 0.8; }
+.sound.corner { position: absolute; top: 8px; right: 8px; z-index: 4; padding: 4px 8px; font-size: 16px; border-bottom-width: 2px; opacity: 0.8; }
 body:has(#battle.active) .sound.corner { display: none; }
 
 /* 轉生櫃台的靈魂本質條：左秩序、右混沌 */

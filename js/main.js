@@ -245,6 +245,8 @@ const Game = {
         btns.append(el('button', { class: 'btn primary', onclick: done }, '繼續'));
       }
     };
+    // 點對話框任何地方也能往下（不用每次瞄準小箭頭）
+    textBox.onclick = () => { if (i < lines.length) next(); };
     next();
   },
 
@@ -323,7 +325,7 @@ const Game = {
         const box = el('div', { class: 'cards two' });
         for (const id of this.offered(pick.form)) {
           box.append(el('button', { class: 'card job' + (pick.hero === id ? ' selected' : ''), onclick: () => { pick.hero = id; pick.shadows = []; render(); } },
-            ...heroCard(id, this.lvOf(id).lv)));
+            ...heroCard(id, this.lvOf(id).lv, '', pick.hero !== id)));
         }
         root.append(box);
       }
@@ -804,13 +806,20 @@ function perkNames(id, lv) {
   const G = Redline.GROWTH[id], pick = (Game.save.lv[id] || {}).pick || {};
   return G ? Redline.PICK_LV.filter((l) => lv >= l && pick[l] != null).map((l) => G[l][pick[l]]) : [];
 }
-function heroCard(id, lv, tag) {
+// brief：還沒選的卡片只放名字、出身和招式名，點了才展開全部說明（手機上一次看四張全文太長）
+function heroCard(id, lv, tag, brief) {
   const H = HEROES[id];
-  return [
-    Redline.artImg(id, 64),
+  const head = [
+    Redline.artImg(id, brief ? 48 : 64),
     el('b', { style: `color:${H.color}` }, `${H.name}　Lv.${lv}${tag ? `（${tag}）` : ''}`),
     el('small', { class: 'muted' }, `${H.faith}族・${H.role}・生命 ${H.hp}`),
     ORIGINS[id] ? el('small', { class: 'origin' }, el('span', { class: 'tag origin' }, ORIGINS[id][0]), ORIGINS[id][1]) : null,
+  ];
+  if (brief) return [...head,
+    el('small', {}, `招式：${H.skills.map((sk, i) => `${sk.name}（${SHAPE_NAMES[sk.shape]}${lv < Redline.SKILL_LV[i] ? `・Lv${Redline.SKILL_LV[i]}` : ''}）`).join('、')}`),
+    el('small', { class: 'more' }, '點一下選他，並看完整招式說明 ▾'),
+  ];
+  return [...head,
     el('small', {}, el('span', { class: 'tag' }, '被動'), `「${H.passive.n}」${H.passive.d}`),
     el('small', { class: lv < Redline.TALENT_LV ? 'muted' : '' }, el('span', { class: 'tag' }, '天賦'), `「${H.talent.n}」${lockNote(lv, Redline.TALENT_LV)}${H.talent.d}`),
     ...H.skills.map((sk, i) => el('small', { class: lv < Redline.SKILL_LV[i] ? 'muted' : '' }, el('span', { class: 'tag' + (i === 2 ? ' ult' : '') }, SHAPE_NAMES[sk.shape]), `「${sk.name}」${lockNote(lv, Redline.SKILL_LV[i])}`, el('span', { html: sk.desc }))),
