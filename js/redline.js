@@ -567,6 +567,8 @@ function start(c) {
   // 追債人：債越多越強（債 5 以上每多 1 點，生命攻擊再 +6%）
   const kk = (key) => k * (key === 'debtor' ? 1 + 0.06 * Math.max(0, (c.debt || 0) - 5) : 1);
   foes = c.foes.map((key) => ({ key, ...FOES[key], side: 'enemy', maxHp: Math.round(FOES[key].hp * kk(key)), hp: Math.round(FOES[key].hp * kk(key)), atk: Math.round(FOES[key].atk * kk(key)), dead: false, frozen: false, confused: false, frost: 0, red: false, burn: 0, fear: false, mark: false, exposed: false, book: false, stone: 0, stun: false, lost: 0, flash: 0, x: 0, y: 0, acts: 0, dodged: false, headAt: null }));
+  // 這一場會用到的整套動作圖先抓（開場說明框還開著的時候就下載好了）
+  if (typeof preloadArt === 'function') preloadArt([...heroes.flatMap((h) => [h.art, h.id]), ...foes.flatMap((e) => [e.heroArt, 'u:' + e.sprite])].filter(Boolean));
   place(true);
   effects = []; trails = []; bolts = []; shards = []; zones = []; chains = []; turn = 0; who = -1; busy = false; demo = null; curse = 1; gearNewRound(true);
   renderHelp();
@@ -577,7 +579,7 @@ function start(c) {
   showBox(`<h2>${c.title || `第 ${c.floor} 層`}</h2>
     <p>敵人：${foes.map((e) => e.name).join('、')}</p>
     ${c.note || ''}
-    ${boss || elite ? `<p>${(boss || elite).d}</p>` : '<p>三位神魔輪流上場。輪到誰，就從下面選他的一招，照那招的畫法在戰場上畫，畫好按出招。</p>'}
+    ${boss || elite ? `<p>${(boss || elite).d}</p>` : (c.floor === 1 ? '<p>三位神魔輪流上場。輪到誰，就從下面選他的一招，照那招的畫法在戰場上畫，畫好按出招。</p>' : '')}
     ${sps.map((t) => `<p class="muted">${t}</p>`).join('')}
     ${kinds.includes('chain') ? '<p class="muted">典獄長每次行動都會先<b>甩出鎖鏈</b>擋在戰場中間。直線和自由線碰到鎖鏈就會被剪斷，畫圈不受影響；典獄長倒下，鎖鏈就消失。</p>' : ''}
     ${kinds.includes('tree') ? '<p class="muted">林投姐每次行動都會先長出樹根。直線和自由線碰到<b>樹根</b>（咖啡色、長葉子）就會被剪斷，畫圈不受影響。</p>' : ''}
@@ -2537,6 +2539,7 @@ function updateUi() {
   $('.go').disabled = !flying && (busy || (!hits.length && !saves.length) || drawing);
   $('.redo').disabled = busy || !path.length;
   const mv = $('.move');
+  if (mv && (moving || busy || !path.length || hits.length)) mv.classList.remove('glow');
   if (mv) { mv.disabled = !!flying || busy || hero().moved; mv.textContent = moving ? '取消' : hero().moved ? '已移動' : '移動'; }
   if (flying) return;
   if (moving) return tip(`點戰場上要讓<b>${hero().name}</b>走去的地方（金色圈內，最遠 ${MOVE_R}）。走完還是可以出招，每次輪到只能移動一次。`);
@@ -2548,7 +2551,8 @@ function updateUi() {
     tip(`「${sk.name}」會打 ${results().filter((x) => x.u.side === 'enemy' && x.dmg && !x.cross).length} 下（${new Set(hits.filter((u) => u.side === 'enemy')).size} 個敵人）${tal.length ? `，觸發天賦 <b>${tal.map((t) => t.name + '・' + t.talent.n).join('、')}</b>` : ''}${cx.length ? `，<b>紅線交會 ${cx.length} 處</b>${sk.xc ? `（交會加成 ×${cx.length}：${sk.xc.d}）` : ''}` : ''}。${sk.shape === 'tap' && hits.length < sk.max ? '可以繼續點，' : ''}${saves.length ? `，<b>救回 ${saves.map((u) => u.name).join('、')}</b>` : ''}。滿意就按出招，不滿意按重畫。`);
   }
   else if (saves.length) tip(`這一筆會<b>救回 ${saves.map((u) => u.name).join('、')}</b>（回一半生命）。按出招就救。`);
-  else tip(`這條線沒有碰到目標，按重畫再來。`);
+  else if (sk.shape !== 'circle' && sk.shape !== 'tap' && pathLen() >= inkMax() - 2 && !hero().moved && $('.move')) { tip(`線畫到底了還碰不到敵人，<b>太遠了</b>。先按<b>移動</b>走近一點，再畫一次。`); $('.move').classList.add('glow'); }
+  else tip(`這條線沒有碰到目標，直接再畫一次（或換一招）。`);
 }
 
 $('.redo').onclick = () => { if (!busy) clearPath(); };
