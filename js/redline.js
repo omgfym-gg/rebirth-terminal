@@ -20,7 +20,34 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const sfx = (n) => { if (typeof Snd !== 'undefined') Snd.sfx(n); };
 // gen：第幾場。換場（重新 start）之後，上一場還在等的動作就永遠不會繼續，不會跑進新的一場
 let gen = 0;
-const wait = (ms) => { const my = gen; return new Promise((r) => setTimeout(() => { if (my === gen) r(); }, ms)); };
+// 頓幀時，流程也一起停住（不然停格結束後動作會跳一段）
+const wait = (ms) => { const my = gen; return new Promise((r) => { const go = () => { const left = stopTo - performance.now(); if (left > 0) setTimeout(go, left); else if (my === gen) r(); }; setTimeout(go, ms); }); };
+
+// ───── 打擊感：頓幀（畫面停一下）、震屏、手機震動、擊退、跳大數字 ─────
+// power：1 普通一擊、2 重擊／被打、3 打倒
+let stopFrom = 0, stopTo = 0, shakeT0 = 0, shakeMs = 0, shakeAmp = 0;
+function impact(power) {
+  const now = performance.now(), ms = [0, 55, 85, 140][power];
+  if (now >= stopTo) { stopFrom = now + 17; stopTo = stopFrom + ms; } else stopTo = Math.max(stopTo, now + ms);
+  shake([0, 5, 9, 14][power], [0, 180, 260, 380][power]);
+  buzz([0, 18, 35, 60][power]);
+}
+function shake(amp, ms) {
+  const now = performance.now(), left = shakeT0 && now < shakeT0 + shakeMs ? shakeAmp * (1 - (now - shakeT0) / shakeMs) : 0;
+  if (amp >= left) { shakeT0 = now; shakeMs = ms; shakeAmp = amp; }
+}
+function buzz(ms) { try { if (ms && navigator.vibrate && !(typeof Snd !== 'undefined' && Snd.muted)) navigator.vibrate(ms); } catch (e) { /* 不支援就算了 */ } }
+// 被打的人往後彈一下再回來（只是畫的位置，不動真正座標）
+function knock(u, from, d) {
+  let dx = u.x - from.x, dy = (u.y - from.y) * 0.4; const L = Math.hypot(dx, dy);
+  if (L < 1) { dx = u.side === 'enemy' ? 1 : -1; dy = 0; } else { dx /= L; dy /= L; }
+  u.kb = { dx: dx * d, dy: dy * d, t0: performance.now() };
+}
+// 傷害數字：越痛越大，先爆大再縮回來
+function dmgNum(u, n, color, big) {
+  const size = Math.round(26 + Math.min(n, 40) * 0.55 + (big ? 6 : 0));
+  fxPush({ type: 'dmg', x: u.x + (Math.random() * 24 - 12), y: u.y - 112, text: String(n), color, size, big, dur: 900 });
+}
 const HIT_R = 42;
 
 const SHAPES = { line: '直線', dash: '衝刺', free: '自由線', zigzag: '折線', circle: '畫圈', tap: '連點' };
@@ -1134,12 +1161,17 @@ function apply(s) {
   if (s.dmg && guardOf(u)) { const g0 = guardOf(u); s = { ...s, dmg: Math.max(1, Math.ceil(s.dmg * 0.6)) }; fxPush({ type: 'thread', a: center(g0), b: center(u), dur: 300 }); }
   if (s.dmg) {
     u.hp -= s.dmg; u.flash = performance.now() + 200;
-    float(u, String(s.dmg), s.dmg >= 15 ? '#ffe070' : '#fff'); sfx(s.dmg >= 15 ? 'crit' : 'hit');
+    const heavy = s.dmg >= 15, kill = u.hp <= 0 && u.side === 'enemy', side = s.shared || s.linked;
+    dmgNum(u, s.dmg, heavy ? '#ffe070' : '#fff', heavy); sfx(heavy ? 'crit' : 'hit');
     fxPush({ type: 'burst', x: u.x, y: u.y - 46, color: hero().color, dur: 450, seed: Math.random() * 6 });
+    fxPush({ type: 'impact', x: u.x, y: u.y - 46, color: heavy ? '#ffe070' : '#fff', big: heavy || kill, dur: heavy || kill ? 260 : 200, seed: Math.random() * 6 });
+    if (heavy || kill) fxPush({ type: 'flash', dur: kill ? 160 : 110, a: kill ? 0.32 : 0.22 });
+    knock(u, hero() || { x: u.x - 1, y: u.y }, side ? 8 : heavy ? 26 : 16);
+    impact(kill ? 3 : side ? 1 : heavy ? 2 : 1);
     skillFx(u);
     if (u.hp <= 0) { if (u.side === 'ally') fall(u); else { u.hp = 0; u.dead = true; u.deadAt = performance.now(); sfx('kill'); foeDown(u, true); } }
   }
-  if (s.execute && !u.dead) { u.hp = 0; u.dead = true; u.deadAt = performance.now(); sfx('kill'); float(u, s.execute + '！', '#ffe070'); owe(u); fxPush({ type: 'burst', x: u.x, y: u.y - 46, color: '#ffe070', dur: 600, seed: 3 }); foeDown(u, true); return; }
+  if (s.execute && !u.dead) { u.hp = 0; u.dead = true; u.deadAt = performance.now(); sfx('kill'); impact(3); fxPush({ type: 'flash', dur: 160, a: 0.32 }); float(u, s.execute + '！', '#ffe070'); owe(u); fxPush({ type: 'burst', x: u.x, y: u.y - 46, color: '#ffe070', dur: 600, seed: 3 }); foeDown(u, true); return; }
   if (s.killHeal && u.dead) for (const a of heroes) if (!a.dead) apply({ u: a, heal: s.killHeal });
   if (s.burn && !u.dead) addBurn(u, s.burn);
   if (s.unburn && !u.dead) u.burn = 0;
@@ -1166,7 +1198,7 @@ function foeDown(u, byHero) {
   if (u.affix === 'bomb' && !u.boomed) {
     u.boomed = true;
     const d = Math.round(15 * ((cfg && cfg.scale) || 1));
-    fxPush({ type: 'burst', x: u.x, y: u.y - 46, color: '#ff6040', dur: 700, seed: 5 }); fxPush({ type: 'ring', x: u.x, y: u.y - 46, color: '#ff6040', dur: 700 }); float(u, '爆炸！', '#ff6040', 22); sfx('crit');
+    fxPush({ type: 'burst', x: u.x, y: u.y - 46, color: '#ff6040', dur: 700, seed: 5 }); fxPush({ type: 'ring', x: u.x, y: u.y - 46, color: '#ff6040', dur: 700 }); float(u, '爆炸！', '#ff6040', 22); sfx('crit'); impact(3);
     for (const o of foes) if (o !== u && !o.dead && dist(o, u) < BOMB_R) apply({ u: o, dmg: d, shared: true });
     for (const a of heroes) if (!a.dead && dist(a, u) < BOMB_R) { const v = Math.min(d, a.hp - 1); if (v > 0) { a.hp -= v; a.flash = performance.now() + 200; float(a, String(v), '#ff7070'); } }
   }
@@ -1322,7 +1354,10 @@ function hurt(h, d) {
   if (d <= 0) return;
   h.hp -= d; h.flash = performance.now() + 200; sfx('hurt');
   const a = artAnim(h.art, 'hurt'); if (a) h.anim = { a, t0: performance.now() };
-  setTimeout(() => float(h, String(d), '#ff7070'), blocked ? 250 : 0);
+  // 自己人被打：畫面邊緣閃紅、往後彈、手機震
+  impact(d >= 10 ? 3 : 2); knock(h, { x: h.x + 1, y: h.y }, d >= 10 ? 24 : 16);
+  fxPush({ type: 'hurtEdge', dur: 380 });
+  setTimeout(() => dmgNum(h, d, '#ff7070', d >= 10), blocked ? 250 : 0);
   if (h.hp <= 0) fall(h);
 }
 
@@ -2215,6 +2250,7 @@ function drawUnit(u, now) {
   const white = u.flash > now && Math.floor((u.flash - now) / 60) % 2 === 0;
   let ox = 0, oy = 0;
   if (u.side === 'ally' && u.lunge) { const k = (now - u.lunge.t0) / u.lunge.ms; if (k < 1) { const s = k < 0.25 ? k / 0.25 : k < 0.75 ? 1 : (1 - k) / 0.25; ox = u.lunge.dx * s; oy = u.lunge.dy * s; } else u.lunge = null; }
+  if (u.kb) { const k = (now - u.kb.t0) / 260; if (k < 1) { const s = k < 0.15 ? k / 0.15 : (1 - (k - 0.15) / 0.85) ** 2; ox += u.kb.dx * s; oy += u.kb.dy * s; } else u.kb = null; }
   const x = u.x + ox, y = u.y + oy;
   g.fillStyle = 'rgba(0,0,0,0.4)'; g.beginPath(); g.ellipse(x, y, u.elite ? 44 : 28, 6, 0, 0, Math.PI * 2); g.fill();
   // 現在上場的神魔：腳下金色光圈
@@ -2387,7 +2423,11 @@ function drawSoul(u, now) {
 function render(now) {
   // 戰場不在畫面上（主遊戲的其他畫面）就不畫，省電
   if (!cv.offsetParent) { requestAnimationFrame(render); return; }
-  g.setTransform(1, 0, 0, 1, 0, -VIEW_Y);
+  // 頓幀：命中的那一格停住不畫
+  if (now >= stopFrom && now < stopTo) { requestAnimationFrame(render); return; }
+  const sa = shakeT0 && now < shakeT0 + shakeMs ? shakeAmp * (1 - (now - shakeT0) / shakeMs) : 0;
+  if (sa) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height); }
+  g.setTransform(1, 0, 0, 1, sa ? Math.round((Math.random() * 2 - 1) * sa) : 0, -VIEW_Y + (sa ? Math.round((Math.random() * 2 - 1) * sa * 0.7) : 0));
   drawBg(now);
   if (heroes && who >= 0) {
     gearDrawZones(now);
@@ -2492,6 +2532,29 @@ function render(now) {
     if (e.type === 'charge' && !e.u.dead) { g.globalAlpha = 1 - k; g.strokeStyle = e.color; g.lineWidth = 6; g.shadowColor = e.color; g.shadowBlur = 20; g.beginPath(); g.arc(e.u.x, e.u.y - 46, 60 - k * 40, 0, Math.PI * 2); g.stroke(); g.shadowBlur = 0; g.globalAlpha = 1; }
     if (e.type === 'area') { g.globalAlpha = 0.5 * (1 - k); g.fillStyle = e.color; g.beginPath(); e.poly.forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)); g.closePath(); g.fill(); g.globalAlpha = 1; }
     if (e.type === 'skill' && e.img.complete && e.img.naturalWidth) { const f = Math.min(4, Math.floor(k * 5)); g.save(); g.globalCompositeOperation = 'lighter'; g.imageSmoothingEnabled = false; g.drawImage(e.img, f * 96, e.row * 96, 96, 96, e.x - 72, e.y - 72, 144, 144); g.restore(); }
+    if (e.type === 'dmg') {
+      const pop = k < 0.1 ? 1.9 - k / 0.1 * 0.9 : 1, y = e.y - (1 - (1 - k) ** 3) * 40;
+      g.save(); g.globalAlpha = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1; g.translate(e.x, y); g.scale(pop, pop);
+      g.font = `900 ${e.size}px sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = '#000'; g.strokeText(e.text, 0, 0);
+      if (e.big) { g.lineWidth = 2; g.strokeStyle = '#ff6020'; g.strokeText(e.text, 0, 0); }
+      g.fillStyle = e.color; g.fillText(e.text, 0, 0); g.restore();
+    }
+    if (e.type === 'impact') {
+      // 命中點：白色十字星＋放射斬痕
+      g.save(); g.globalAlpha = 1 - k; g.fillStyle = e.color; g.strokeStyle = e.color; g.lineCap = 'round';
+      const R = e.big ? 90 : 60, n = e.big ? 8 : 6;
+      g.lineWidth = (e.big ? 7 : 5) * (1 - k) + 1;
+      for (let s = 0; s < n; s++) { const a = e.seed + s * Math.PI * 2 / n, r0 = 10 + k * R * 0.5, r1 = 18 + k * R; g.beginPath(); g.moveTo(e.x + Math.cos(a) * r0, e.y + Math.sin(a) * r0); g.lineTo(e.x + Math.cos(a) * r1, e.y + Math.sin(a) * r1); g.stroke(); }
+      const c = (e.big ? 34 : 24) * (1 - k);
+      g.beginPath(); g.moveTo(e.x - c, e.y); g.lineTo(e.x, e.y - c * 0.25); g.lineTo(e.x + c, e.y); g.lineTo(e.x, e.y + c * 0.25); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(e.x, e.y - c); g.lineTo(e.x + c * 0.25, e.y); g.lineTo(e.x, e.y + c); g.lineTo(e.x - c * 0.25, e.y); g.closePath(); g.fill();
+      g.restore();
+    }
+    if (e.type === 'flash') { g.globalAlpha = e.a * (1 - k); g.fillStyle = '#fff'; g.fillRect(-20, VIEW_Y - 20, W + 40, H + 40); g.globalAlpha = 1; }
+    if (e.type === 'hurtEdge') {
+      g.save(); g.globalAlpha = 0.55 * (1 - k); g.fillStyle = '#ff2030'; const t = 26;
+      g.fillRect(-20, VIEW_Y - 20, W + 40, t + 20); g.fillRect(-20, VIEW_Y + H - t - 160, W + 40, t + 180); g.fillRect(-20, VIEW_Y, t + 20, H); g.fillRect(W - t, VIEW_Y, t + 20, H); g.restore();
+    }
     if (e.type === 'snap') { g.globalAlpha = 1 - k; g.fillStyle = '#fff'; for (let s = 0; s < 6; s++) g.fillRect(e.x + Math.cos(s) * k * 30 - 3, e.y + Math.sin(s) * k * 30 - 3, 6, 6); g.globalAlpha = 1; }
   }
   requestAnimationFrame(render);
