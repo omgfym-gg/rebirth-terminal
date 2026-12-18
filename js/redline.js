@@ -545,6 +545,24 @@ const FOES = {
 // 會剪斷線的東西：名字、外框色、內線色
 const CUT = { chain: ['鎖鏈', '#555060', '#9a96a8'], tree: ['樹根', '#2e1e0e', '#7fbf5a'], water: ['水窪', '#1f4a70', '#6ab0e8'] };
 let curse = 1;
+// 詞綴：一般敵人身上的特殊身分，名字前面會掛上。key 寫成 'zombie+guard'
+const AFFIX = {
+  guard:  { n: '護衛', c: '#80c0ff', d: '身邊（藍色圈圈裡）的其他敵人受到的傷害少四成。先打倒他，或挑圈外的打。' },
+  healer: { n: '招魂', c: '#7fe07f', d: '每隔一次行動就不攻擊，改幫其他敵人回復兩成生命。最好優先打倒。' },
+  charge: { n: '蓄力', c: '#ffb040', d: '先蓄力一次不攻擊，下一次打 2.5 倍。凍住、石像、睡著會打斷蓄力，恐懼也會讓這一下減半。' },
+  bomb:   { n: '爆裂', c: '#ff6040', d: '倒下時會爆炸，紅色圈圈裡的敵人和神魔都會受傷（神魔不會被炸死）。趁他擠在敵人堆裡時打倒他。' },
+};
+const GUARD_R = 150, BOMB_R = 150;
+// 給一般敵人隨機掛上 n 個詞綴（精英、魔王不掛）
+function withAffixes(keys, n) {
+  const idx = keys.map((k, i) => i).filter((i) => !keys[i].includes('+') && FOES[keys[i]] && !FOES[keys[i]].elite);
+  for (let j = idx.length - 1; j > 0; j--) { const r = Math.floor(Math.random() * (j + 1)); [idx[j], idx[r]] = [idx[r], idx[j]]; }
+  const out = keys.slice(), names = Object.keys(AFFIX);
+  idx.slice(0, n).forEach((i, j) => { out[i] += '+' + names[(Math.floor(Math.random() * names.length) + j) % names.length]; });
+  return out;
+}
+const guardOf = (u) => u.side === 'enemy' && foes && foes.find((o) => o !== u && !o.dead && o.affix === 'guard' && dist(o, u) < GUARD_R);
+const atkOf = (e) => (e.charged ? Math.round(e.atk * 2.5) : e.atk);
 
 let run, cfg, heroes, foes, chains = [], path = [], closed, hits = [], hitAt = [], inside = new Set(), drawing, busy, effects, turn, who = -1, skillIdx = 0;
 // trails：這一回合大家畫過的線（換回合就清掉）；bolts：遠程招飛出去的光球；zz：折線每個敵人身上的轉彎紀錄
@@ -566,13 +584,14 @@ function start(c) {
   const k = c.scale || 1;
   // 追債人：債越多越強（債 5 以上每多 1 點，生命攻擊再 +6%）
   const kk = (key) => k * (key === 'debtor' ? 1 + 0.06 * Math.max(0, (c.debt || 0) - 5) : 1);
-  foes = c.foes.map((key) => ({ key, ...FOES[key], side: 'enemy', maxHp: Math.round(FOES[key].hp * kk(key)), hp: Math.round(FOES[key].hp * kk(key)), atk: Math.round(FOES[key].atk * kk(key)), dead: false, frozen: false, confused: false, frost: 0, red: false, burn: 0, fear: false, mark: false, exposed: false, book: false, stone: 0, stun: false, lost: 0, flash: 0, x: 0, y: 0, acts: 0, dodged: false, headAt: null }));
+  foes = c.foes.map((full) => { const [key, affix] = full.split('+'); return { key, ...FOES[key], ...(affix ? { affix, name: AFFIX[affix].n + '・' + FOES[key].name } : {}), side: 'enemy', maxHp: Math.round(FOES[key].hp * kk(key)), hp: Math.round(FOES[key].hp * kk(key)), atk: Math.round(FOES[key].atk * kk(key)), charged: false, healTurn: 0, dead: false, frozen: false, confused: false, frost: 0, red: false, burn: 0, fear: false, mark: false, exposed: false, book: false, stone: 0, stun: false, lost: 0, flash: 0, x: 0, y: 0, acts: 0, dodged: false, headAt: null }; });
   place(true);
   effects = []; trails = []; bolts = []; shards = []; zones = []; chains = []; turn = 0; who = -1; busy = false; demo = null; curse = 1; gearNewRound(true);
   renderHelp();
   nextHero();
   const kinds = [...new Set(foes.filter((e) => e.chains).map((e) => e.chainKind || 'chain'))];
-  const sps = [...new Set(foes.filter((e) => e.sp).map((e) => `<b>${e.name}</b>：${e.sp}`))];
+  const sps = [...new Set(foes.filter((e) => e.sp).map((e) => `<b>${FOES[e.key].name}</b>：${e.sp}`))];
+  for (const a of [...new Set(foes.filter((e) => e.affix).map((e) => e.affix))]) sps.push(`<b style="color:${AFFIX[a].c}">${AFFIX[a].n}</b>：${AFFIX[a].d}`);
   const boss = foes.find((e) => e.boss), elite = foes.find((e) => e.elite);
   showBox(`<h2>${c.title || `第 ${c.floor} 層`}</h2>
     <p>敵人：${foes.map((e) => e.name).join('、')}</p>
@@ -657,8 +676,11 @@ function setIntent(e) {
     const s = heroes.find((h) => h.dead && h.soul > 0 && !foes.some((o) => o !== e && !o.dead && o.intent && o.intent.seize === h));
     if (s) { e.intent = { seize: s, dmg: 0 }; lesson('seize'); return; }
   }
+  // 招魂：每隔一次行動幫同伴回血；蓄力：沒蓄力就先蓄力
+  if (e.affix === 'healer' && ++e.healTurn % 2 === 0 && foes.some((o) => o !== e && !o.dead && o.hp < o.maxHp)) { e.intent = { heal: true, dmg: 0, label: '招魂' }; return; }
+  if (e.affix === 'charge' && !e.charged) { e.intent = { charge: true, dmg: 0, label: '蓄力' }; return; }
   const tank = a.find((h) => h.taunt);
-  if (tank && !e.elite) { e.intent = { target: tank, dmg: e.atk }; return; }
+  if (tank && !e.elite) { e.intent = { target: tank, dmg: atkOf(e) }; return; }
   e.acts++;
   if (e.head) e.headAt = { x: rnd(120, 520), y: rnd(300, 600) };
   if (e.gust && e.acts % 2 === 0) { e.intent = { all: true, dmg: Math.round(e.atk * 0.6), label: '狂風', gust: true }; return; }
@@ -668,7 +690,7 @@ function setIntent(e) {
   if (e.judge && e.acts % 3 === 0) { e.intent = { all: true, dmg: Math.round(e.atk * 0.8), judge: true }; return; }
   if (e.gaze && Math.random() < e.gaze) { e.intent = { all: true, dmg: Math.round(e.atk * 0.6) }; return; }
   const low = a.slice().sort((x, y) => x.hp - y.hp)[0];
-  e.intent = { target: e.twice || e.rip ? low : (!e.elite && tank) || pick(a), dmg: e.atk, twice: e.twice };
+  e.intent = { target: e.twice || e.rip ? low : (!e.elite && tank) || pick(a), dmg: atkOf(e), twice: e.twice };
 }
 
 // 典獄長、水鬼、林投姐在自己的回合把障礙物甩到戰場中間：舊的收回、換新的，死掉就全部消失
@@ -1109,6 +1131,7 @@ function apply(s) {
     const v = Math.floor(s.dmg / 2);
     if (u.red && v > 0) for (const o of foes) if (o !== u && o.red && !o.dead) setTimeout(() => { fxPush({ type: 'thread', a: center(u), b: center(o), dur: 500 }); apply({ u: o, dmg: v, shared: true, linked: true }); }, 200);
   }
+  if (s.dmg && guardOf(u)) { const g0 = guardOf(u); s = { ...s, dmg: Math.max(1, Math.ceil(s.dmg * 0.6)) }; fxPush({ type: 'thread', a: center(g0), b: center(u), dur: 300 }); }
   if (s.dmg) {
     u.hp -= s.dmg; u.flash = performance.now() + 200;
     float(u, String(s.dmg), s.dmg >= 15 ? '#ffe070' : '#fff'); sfx(s.dmg >= 15 ? 'crit' : 'hit');
@@ -1134,12 +1157,19 @@ function apply(s) {
   if (s.heal && u.side === 'ally' && casting && hero().onHeal) hero().onHeal(hero(), s);
   if (s.heal) { const v = Math.min(s.heal, u.maxHp - u.hp); if (v > 0) { u.hp += v; float(u, '+' + v, '#7fe07f'); sfx('heal'); skillFx(u); fxPush({ type: 'ring', x: u.x, y: u.y - 46, color: '#7fe07f', dur: 500 }); } }
   if (s.shield) { u.shield += s.shield; sfx('shield'); skillFx(u); setTimeout(() => float(u, '盾 +' + s.shield, '#ffe070'), 150); fxPush({ type: 'ring', x: u.x, y: u.y - 46, color: '#ffe070', dur: 500 }); }
-  if (s.taunt) { u.taunt = true; for (const e of foes) if (!e.dead && !e.elite) e.intent = { target: u, dmg: e.atk }; float(u, '嘲諷', '#40d070'); }
+  if (s.taunt) { u.taunt = true; for (const e of foes) if (!e.dead && !e.elite && e.intent && !e.intent.charge && !e.intent.heal && !e.intent.seize) e.intent = { target: u, dmg: atkOf(e) }; float(u, '嘲諷', '#40d070'); }
   gearOnApply(s);
 }
 
 // 敵人倒下：出招的人（孫悟空、后羿）和場上的閻羅王加資源
 function foeDown(u, byHero) {
+  if (u.affix === 'bomb' && !u.boomed) {
+    u.boomed = true;
+    const d = Math.round(15 * ((cfg && cfg.scale) || 1));
+    fxPush({ type: 'burst', x: u.x, y: u.y - 46, color: '#ff6040', dur: 700, seed: 5 }); fxPush({ type: 'ring', x: u.x, y: u.y - 46, color: '#ff6040', dur: 700 }); float(u, '爆炸！', '#ff6040', 22); sfx('crit');
+    for (const o of foes) if (o !== u && !o.dead && dist(o, u) < BOMB_R) apply({ u: o, dmg: d, shared: true });
+    for (const a of heroes) if (!a.dead && dist(a, u) < BOMB_R) { const v = Math.min(d, a.hp - 1); if (v > 0) { a.hp -= v; a.flash = performance.now() + 200; float(a, String(v), '#ff7070'); } }
+  }
   const h = hero();
   if (byHero && casting && h && h.onKill) h.onKill(h, u);
   for (const x of heroes) if (!x.dead && x.onAnyKill) x.onAnyKill(x, u);
@@ -1201,6 +1231,7 @@ async function enemyTurn() {
       const n = trails.length; trails = []; e.atk += 2 * n; if (e.intent && e.intent.dmg) e.intent.dmg += 2 * n;
       fxPush({ type: 'ring', x: e.x, y: e.y - 46, color: '#a0e0ff', dur: 600 }); float(e, `吃掉 ${n} 條線 攻擊+${2 * n}`, '#a0e0ff', 20); await wait(500);
     }
+    if ((e.frozen || e.stun) && e.charged) { e.charged = false; setTimeout(() => float(e, '蓄力被打斷', '#ffb040', 18), 300); }
     if (e.frozen) { e.frozen = false; float(e, '凍住，跳過', '#a0e0ff'); await wait(380); continue; }
     if (e.stun) { e.stun = false; float(e, `${e.stunTxt || '石像'}，跳過`, '#c0c0c0'); e.stunTxt = null; await wait(380); continue; }
     // 先在原地把障礙物甩出來，再去攻擊
@@ -1228,6 +1259,13 @@ async function enemyTurn() {
         const t = s.dead ? pick(alive) : s;
         if (t && await approach(e, t)) { e.lunge = performance.now(); await wait(180); hurt(t, hit(e.atk)); }
       }
+    } else if (e.intent.charge) {
+      e.charged = true; e.lunge = performance.now(); sfx('snap');
+      fxPush({ type: 'ring', x: e.x, y: e.y - 46, color: '#ffb040', dur: 700 }); float(e, '蓄力！下次 2.5 倍', '#ffb040', 20);
+    } else if (e.intent.heal) {
+      e.lunge = performance.now(); fxPush({ type: 'ring', x: e.x, y: e.y - 46, color: '#7fe07f', dur: 600 }); float(e, '招魂', '#7fe07f', 20); await wait(250);
+      for (const o of foes) if (o !== e && !o.dead && o.hp < o.maxHp) { const v = Math.min(o.maxHp - o.hp, Math.round(o.maxHp * 0.2)); o.hp += v; float(o, '+' + v, '#7fe07f'); fxPush({ type: 'ring', x: o.x, y: o.y - 46, color: '#7fe07f', dur: 500 }); }
+      sfx('heal');
     } else if (e.intent.all) {
       // 全隊攻擊：典獄長原地放出凝視、審判官審判
       e.lunge = performance.now(); fxPush({ type: 'gaze', x: e.x, y: e.y - 60, dur: 600 }); float(e, e.intent.label || (e.intent.judge ? '審判' : '凝視'), '#ff8a8a', 22); await wait(250);
@@ -1238,6 +1276,7 @@ async function enemyTurn() {
       const t = e.intent.target.dead ? pick(alive) : e.intent.target;
       if (t && await approach(e, t)) {
         e.lunge = performance.now(); await wait(180); hurt(t, hit(e.intent.dmg));
+        if (e.charged) { e.charged = false; fxPush({ type: 'burst', x: t.x, y: t.y - 46, color: '#ffb040', dur: 500, seed: 4 }); }
         if (e.intent.twice && !t.dead) { await wait(260); e.lunge = performance.now(); await wait(180); hurt(t, hit(e.intent.dmg)); }
         if (e.intent.carry && !t.dead) { t.carried = true; float(t, '被抓走', '#d0b0ff', 20); }
         // 追債人：生命不到三成直接把魂抽走
@@ -1905,10 +1944,12 @@ function showInfo(u) {
       ${gearOf(u).length ? '<h3>裝備</h3>' + gearOf(u).map((id) => row(GEAR[id].n, GEAR[id].d, GEAR[id].color)).join('') : ''}`;
   } else {
     const F = FOES[u.key], it = u.intent;
-    const intent = u.frozen ? '凍住了，這一輪不會行動。' : u.confused ? '被亂點鴛鴦，下一次會打自己的同伴。' : u.stun ? `${u.stunTxt || '變成石像'}，這一輪不會行動。` : !it ? '還沒決定。' : it.seize ? `走去把${it.seize.name}的靈魂抓走封印。` : it.all ? `${it.label || (it.judge ? '審判' : '凝視')}全隊，每人 ${it.dmg} 傷害。` : `走到${it.target.name}面前打 ${it.dmg}${it.twice ? '，連砍兩下' : ''}${it.carry ? '，然後把他抓走' : ''}。`;
+    const intent = u.frozen ? '凍住了，這一輪不會行動。' : u.confused ? '被亂點鴛鴦，下一次會打自己的同伴。' : u.stun ? `${u.stunTxt || '變成石像'}，這一輪不會行動。` : !it ? '還沒決定。' : it.seize ? `走去把${it.seize.name}的靈魂抓走封印。` : it.charge ? `蓄力，不攻擊。下一次打 ${Math.round(u.atk * 2.5)}（2.5 倍）。凍住、石像、睡著可以打斷。` : it.heal ? '不攻擊，幫其他敵人回復兩成生命。' : it.all ? `${it.label || (it.judge ? '審判' : '凝視')}全隊，每人 ${it.dmg} 傷害。` : `走到${it.target.name}面前打 ${it.dmg}${it.twice ? '，連砍兩下' : ''}${it.carry ? '，然後把他抓走' : ''}。`;
     html = `<h2 style="color:#ff8a8a">${u.name}</h2><p class="muted">${F.boss ? '魔王' : F.elite ? '精英敵人' : '敵人'}</p>
       <p>生命 ${u.hp}/${u.maxHp}・攻擊 ${u.atk}</p>${row('這一輪要做什麼', intent, '#ff8a8a')}
       ${st.length ? '<h3>現在的狀態</h3>' + st.map(([k, v]) => row(k, v)).join('') : '<p class="muted">沒有特殊狀態。</p>'}
+      ${u.affix ? `<h3 style="color:${AFFIX[u.affix].c}">詞綴・${AFFIX[u.affix].n}</h3><p>${AFFIX[u.affix].d}</p>` : ''}
+      ${guardOf(u) ? `<p style="color:#80c0ff">被${guardOf(u).name}護著：受到的傷害少四成。</p>` : ''}
       ${F.d ? '<h3>特性</h3><p>' + F.d + '</p>' : ''}`;
   }
   showBox(html + '<button class="btn primary wide info-ok">知道了</button>');
@@ -2166,6 +2207,11 @@ const REMNANT_SCALE = 1.4;
 function drawUnit(u, now) {
   if (u.dead && u.side === 'enemy') { const k = (now - u.deadAt) / 600; if (k >= 1) return; g.globalAlpha = 1 - k; }
   if (u.dead && u.side === 'ally') return drawSoul(u, now);
+  // 護衛、爆裂：地上畫出範圍圈
+  if (!u.dead && (u.affix === 'guard' || u.affix === 'bomb')) {
+    g.save(); g.strokeStyle = u.affix === 'guard' ? 'rgba(128,192,255,0.55)' : `rgba(255,96,64,${0.35 + 0.2 * Math.sin(now / 200)})`; g.lineWidth = 3; g.setLineDash([8, 6]);
+    g.beginPath(); g.ellipse(u.x, u.y, u.affix === 'guard' ? GUARD_R : BOMB_R, (u.affix === 'guard' ? GUARD_R : BOMB_R) * 0.55, 0, 0, Math.PI * 2); g.stroke(); g.restore();
+  }
   const white = u.flash > now && Math.floor((u.flash - now) / 60) % 2 === 0;
   let ox = 0, oy = 0;
   if (u.side === 'ally' && u.lunge) { const k = (now - u.lunge.t0) / u.lunge.ms; if (k < 1) { const s = k < 0.25 ? k / 0.25 : k < 0.75 ? 1 : (1 - k) / 0.25; ox = u.lunge.dx * s; oy = u.lunge.dy * s; } else u.lunge = null; }
@@ -2217,12 +2263,12 @@ function drawUnit(u, now) {
     if (aimed) { g.fillStyle = Math.floor(now / 250) % 2 ? '#ff4050' : '#ffb0b0'; g.fillRect(u.x - 52, top - 26, 6, 16); g.fillRect(u.x - 52, top - 7, 6, 5); }
   } else {
     // 敵人頭上只放本名，要打誰看「說明」
-    g.fillStyle = u.heroArt ? '#c890ff' : u.boss ? '#ffb040' : u.elite ? '#ffd080' : '#ff8a8a'; g.fillText(u.name, u.x, top - 8);
+    g.fillStyle = u.heroArt ? '#c890ff' : u.affix ? AFFIX[u.affix].c : u.boss ? '#ffb040' : u.elite ? '#ffd080' : '#ff8a8a'; g.fillText(u.name, u.x, top - 8);
   }
   if (u.side === 'enemy') {
     // 身上的狀態排成一列小字
     const held = heroes.filter((h) => h.sealed && h.sealedBy === u).length;
-    const tags = [[held, '魂' + held, '#d0b0ff'], [held && u.fleeIn, `${u.fleeIn}輪後逃走`, '#d0b0ff'], [u.frost, '霜' + u.frost, '#a0e0ff'], [u.red, '緣', '#ff5c8d'], [u.burn, '燒' + u.burn, '#ff8a30'], [u.fear, '懼', '#d0b0ff'], [u.mark, '標', '#e8e8ff'], [u.stone, '石' + u.stone, '#c0c0c0'], [u.lost, '迷' + u.lost, '#ff4050'], [u.exposed, '形', '#ffc040'], [u.book, '名', '#8a70ff']].filter((t) => t[0]);
+    const tags = [[held, '魂' + held, '#d0b0ff'], [held && u.fleeIn, `${u.fleeIn}輪後逃走`, '#d0b0ff'], [u.frost, '霜' + u.frost, '#a0e0ff'], [u.red, '緣', '#ff5c8d'], [u.burn, '燒' + u.burn, '#ff8a30'], [u.fear, '懼', '#d0b0ff'], [u.mark, '標', '#e8e8ff'], [u.stone, '石' + u.stone, '#c0c0c0'], [u.lost, '迷' + u.lost, '#ff4050'], [u.exposed, '形', '#ffc040'], [u.book, '名', '#8a70ff'], [!u.dead && guardOf(u), '護', '#80c0ff'], [!u.dead && u.charged, '蓄力', '#ffb040']].filter((t) => t[0]);
     g.font = 'bold 13px sans-serif'; g.textAlign = 'left';
     let tx = u.x - tags.reduce((a, t) => a + t[1].length * 14 + 4, 0) / 2;
     for (const [, t, c] of tags) { g.fillStyle = '#000'; g.fillRect(tx - 1, top + 9, t.length * 14 + 2, 16); g.fillStyle = c; g.fillText(t, tx, top + 22); tx += t.length * 14 + 4; }
@@ -2580,5 +2626,5 @@ window.__s = () => ({ run, heroes, foes, hits, path, chains, who, skillIdx, busy
 // 測試用：直接觸發倒下、敵人行動、出招
 window.__rl = { fall, setIntent, enemyTurn, newRound, go, apply, freeSouls, soulHits, winFloor, setPath: (pts) => { path = pts; }, foes: () => foes };
 requestAnimationFrame(render);
-return { HEROES, GROWTH, SKILL_LV, TALENT_LV, PICK_LV, FOES, GEAR, SLOT, SIDE, ALL_IDS, start, stop, canUse, gearBox, gearOffer, showBox, hideBox, artImg: (id, h) => artImg(id, h) };
+return { HEROES, GROWTH, SKILL_LV, TALENT_LV, PICK_LV, FOES, AFFIX, withAffixes, GEAR, SLOT, SIDE, ALL_IDS, start, stop, canUse, gearBox, gearOffer, showBox, hideBox, artImg: (id, h) => artImg(id, h) };
 })();
