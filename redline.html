@@ -23,7 +23,7 @@
 <script src="js/data.js?v=20261026c"></script>
 <script src="js/jobs.js?v=20261026c"></script>
 <script src="js/sprites.js?v=20261028a"></script>
-<script src="js/redline.js?v=20261211a"></script>
+<script src="js/redline.js?v=20261218a"></script>
 <script>
 'use strict';
 // 試玩：自選三位、無限爬樓，每層打完選一項強化。戰鬥本身在 js/redline.js（跟主遊戲共用）。
@@ -79,7 +79,9 @@ function nextFloor() { run.floor++; fight(); }
 function fight() {
   const f = run.floor;
   const norm = ['zombie', 'wisp', 'shade', 'husk', 'printer', 'mirror', 'jinmenken', 'mizuki', 'gaki', 'diaoxigui', 'jerseydevil', 'amanojaku'];
-  const keys = f % 5 === 0 ? [pick(['judge', 'guhuoniao', 'dullahan', 'wendigo', 'wardenX']), pick(norm)] : f % 3 === 0 ? [pick(['warden', 'hunter', 'lintoujie', 'tengu', 'mothman']), pick(norm), ...(f >= 6 ? [pick(norm)] : [])] : f === 1 ? ['zombie', 'wisp'] : [pick(norm), pick(norm), pick(norm), ...(f >= 4 ? [pick(norm)] : [])];
+  const some = (n) => Array.from({ length: n }, () => pick(norm));
+  const base = f % 5 === 0 ? [pick(['judge', 'guhuoniao', 'dullahan', 'wendigo', 'wardenX']), ...some(3)] : f % 3 === 0 ? [pick(['warden', 'hunter', 'lintoujie', 'tengu', 'mothman']), ...some(f >= 6 ? 3 : 2)] : f === 1 ? ['zombie', 'wisp', 'jinmenken'] : some(f >= 7 ? 5 : 4);
+  const keys = Redline.withAffixes(base.slice(0, 6), f < 2 ? 0 : f >= 8 ? 3 : f >= 5 ? 2 : 1);
   Redline.start({
     floor: f, title: `第 ${f} 層${f % 5 === 0 ? '・魔王' : f % 3 === 0 ? '・精英' : ''}`, foes: keys, scale: 1 + 0.15 * (f - 1), up: run.up,
     party: ORDER.map((id) => ({ id, hp: run.hp[id], maxHp: run.maxHp[id], gear: gearOf(id), res: run.res[id] })),

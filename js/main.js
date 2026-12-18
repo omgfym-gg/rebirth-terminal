@@ -412,9 +412,12 @@ const Game = {
     const pool = ['zombie', 'wisp', 'shade', 'jinmenken', ...(f >= 2 ? ['mizuki', 'gaki'] : []), ...(f >= 4 ? ['husk', 'printer', 'diaoxigui', 'amanojaku'] : []), ...(f >= 7 ? ['mirror', 'jerseydevil'] : [])];
     const one = (a) => a[randInt(0, a.length - 1)];
     const some = (n) => Array.from({ length: n }, () => one(pool));
-    if (kind === 'boss') return f >= 10 ? [this.remnant(one(['wardenX', 'dullahan', 'wendigo'])), ...some(2)] : [one(['judge', 'guhuoniao']), 'wisp'];
-    if (kind === 'elite') return [one(f === 3 ? ['warden', 'lintoujie', 'tengu'] : ['warden', 'hunter', 'lintoujie', 'tengu', 'mothman']), ...some(f === 3 ? 1 : 2)];
-    return f === 1 ? ['zombie', 'wisp'] : some(f >= 7 ? 4 : 3);
+    // 人數：越深層越多，之後的每一世再多一隻（最多 6 隻）；詞綴：第 2 層起掛在一般敵人身上，越深越多
+    const more = Math.min(2, this.lifeNo - 1), cap = (a) => a.slice(0, 6);
+    const tags = (a) => Redline.withAffixes(cap(a), f < 2 ? 0 : (f >= 8 ? 3 : f >= 5 ? 2 : 1) + Math.min(2, this.lifeNo - 1));
+    if (kind === 'boss') return tags(f >= 10 ? [this.remnant(one(['wardenX', 'dullahan', 'wendigo'])), ...some(3 + more)] : [one(['judge', 'guhuoniao']), 'wisp', ...some(2 + more)]);
+    if (kind === 'elite') return tags([one(f === 3 ? ['warden', 'lintoujie', 'tengu'] : ['warden', 'hunter', 'lintoujie', 'tengu', 'mothman']), ...some((f === 3 ? 2 : 3) + more)]);
+    return tags(f === 1 ? ['zombie', 'wisp', 'jinmenken', ...some(more)] : some((f >= 7 ? 5 : 4) + more));
   },
 
   // 第 10 層魔王：被第三勢力改造過的前任神魔殘骸。借一位不在隊上的神魔的樣子，招式沿用原本三種魔王之一
@@ -440,7 +443,7 @@ const Game = {
     const f = L.floor + 1, kind = floorKind(f);
     // 中途離開再回來：同一層重打，敵人重抽
     const debtor = (L.debtFloors || []).includes(f);
-    const foes = debtor ? ['debtor', ...this.floorFoes(f).slice(0, 2)] : this.floorFoes(f);
+    const foes = debtor ? ['debtor', ...this.floorFoes(f).slice(0, 3)] : this.floorFoes(f);
     this.floorKeys = foes;
     this.battleMusic = kind === 'boss' || debtor ? 'boss' : 'floor';
     this.show('battle');
@@ -448,7 +451,7 @@ const Game = {
       floor: f,
       title: `第 ${f} 層${debtor ? '・追債人' : kind === 'boss' ? (f >= LIFE_FLOORS ? '・魔王' : '・樓層主管') : kind === 'elite' ? '・精英' : ''}`,
       note: `<p class="muted">第 ${this.lifeNo} 世・一世共 ${LIFE_FLOORS} 層</p>${debtor ? `<p>你的因果債 ${s.debt} 點，追債人找上門了。打倒他，債 -5，還會掉一件裝備。</p>` : ''}`,
-      foes, scale: 1 + 0.12 * (f - 1) + 0.1 * (this.lifeNo - 1), up: L.up, debt: s.debt,
+      foes, scale: 1 + 0.13 * (f - 1) + 0.12 * (this.lifeNo - 1), up: L.up, debt: s.debt,
       party: this.battleParty(),
       gearButton: () => Redline.gearBox(this.gearStore(), () => this.fight(), '開始'),
       onEnd: (r) => this.afterFloor(f, r),
@@ -515,7 +518,7 @@ const Game = {
 
   // 從這層打倒的呆帳靈魂身上撿一份工單紀錄
   debtRecord() {
-    const keys = shuffle(this.floorKeys || []);
+    const keys = shuffle((this.floorKeys || []).map((k) => k.split('+')[0]));
     for (const k of keys) {
       const F = Redline.FOES[k], list = DEBT_RECORDS[(F && F.record) || k];
       if (!list) continue;
