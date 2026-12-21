@@ -6,10 +6,10 @@ const Snd = (() => {
 // 背景音樂檔：放進 assets/audio/ 之後在這裡登記，沒登記的用晶片曲。
 // 一首就單曲循環；寫成陣列就是歌單，一首播完接下一首，每次進場從下一首開始
 const FILES = {
-  // Stable Audio Open 生成，原檔留在小黑電腦的下載資料夾（git 歷史裡也有）；已去尾端靜音、頭尾交叉淡化成可無縫循環
-  title: 'assets/audio/title.mp3?v=1',
-  floor: ['assets/audio/floor.mp3?v=1', 'assets/audio/floor-2.mp3?v=1', 'assets/audio/floor-3.mp3?v=1'],
-  boss: 'assets/audio/boss.mp3?v=1',
+  // 2026-12 第二套：Stable Audio Open 生成的 16-bit 晶片遊戲風格；已去尾端靜音、頭尾交叉淡化成可無縫循環、音量統一
+  title: 'assets/audio/title.mp3?v=2',
+  floor: ['assets/audio/floor.mp3?v=2', 'assets/audio/floor-2.mp3?v=2'],
+  boss: 'assets/audio/boss.mp3?v=2',
 };
 const pos = {};
 const KEY = 'rebirth-terminal-sound-v1';
