@@ -1003,6 +1003,8 @@ async function go() {
   if (sk.spendRes) h.res = 0;
   h.wine = 0;
   float(h, sk.name, h.color, 26);
+  const cst = fxStyle(h, sk);
+  if (cst.tier === 2) { ultBand(h, sk, cst); await wait(380); }
   run.glow = { t0: performance.now(), ms: 350 };
   const later = fireTalents(tal, h);
   const self = steps.filter((x) => x.u === h && !x.cross), others = steps.filter((x) => x.u !== h && !x.cross);
@@ -1119,9 +1121,10 @@ function moveTo(u, to, speed = 0.9, hop = false) {
 }
 
 // 遠程招的飛行物：關公青色刀氣、月老紅心拖著紅線、雪女冰刺拖著霜
-function newBolt(h) { return { x: h.x, y: h.y, color: h.color, kind: h.id, trail: [] }; }
+function newBolt(h) { const st = fxStyle(h, skill()); return { x: h.x, y: h.y, color: st.pal[0], kind: h.id, trail: [], st }; }
 async function windUp(h, sk) {
-  fxPush({ type: 'charge', u: h, color: h.color, dur: 450 }); sfx('charge');
+  const st = fxStyle(h, sk);
+  fxPush({ type: 'charge', u: h, color: st.pal[0], dur: 450 }); gatherFx(h, st); sfx('charge');
   await skillAnim(h, sk, 0.5);
   sfx('shoot');
 }
@@ -1167,8 +1170,10 @@ function apply(s) {
     u.hp -= s.dmg; u.flash = performance.now() + 200;
     const heavy = s.dmg >= 15, kill = u.hp <= 0 && u.side === 'enemy', side = s.shared || s.linked;
     dmgNum(u, s.dmg, heavy ? '#ffe070' : '#fff', heavy); sfx(heavy ? 'crit' : 'hit');
-    fxPush({ type: 'burst', x: u.x, y: u.y - 46, color: hero().color, dur: 450, seed: Math.random() * 6 });
-    fxPush({ type: 'impact', x: u.x, y: u.y - 46, color: heavy ? '#ffe070' : '#fff', big: heavy || kill, dur: heavy || kill ? 260 : 200, seed: Math.random() * 6 });
+    // 神魔出招打中敵人時，碎片和顏色交給那一招自己的特效（skillFx），這裡只留一個小小的白色命中點
+    const own = casting && u.side === 'enemy' && hero();
+    if (!own) fxPush({ type: 'burst', x: u.x, y: u.y - 46, color: hero().color, dur: 450, seed: Math.random() * 6 });
+    fxPush({ type: 'impact', x: u.x, y: u.y - 46, color: own ? '#fff' : heavy ? '#ffe070' : '#fff', big: !own && (heavy || kill), dur: own ? 150 : heavy || kill ? 260 : 200, seed: Math.random() * 6 });
     if (heavy || kill) fxPush({ type: 'flash', dur: kill ? 160 : 110, a: kill ? 0.32 : 0.22 });
     knock(u, hero() || { x: u.x - 1, y: u.y }, side ? 8 : heavy ? 26 : 16);
     impact(kill ? 3 : side ? 1 : heavy ? 2 : 1);
@@ -2196,11 +2201,218 @@ let casting = false; // 只有神魔出招這段時間的命中才播技能特�
 function skillFx(u) {
   const h = hero();
   if (!casting || !h) return;
-  const img = SKILL_FX[h.id] || (SKILL_FX[h.id] = Object.assign(new Image(), { src: (window.EMBED && EMBED[`assets/skills/${h.id}.png`]) || `assets/skills/${h.id}.png` }));
   const now = performance.now();
   if (u.fxAt && now - u.fxAt < 120) return; // 同一下連發只播一次
   u.fxAt = now;
-  fxPush({ type: 'skill', img, row: skill().fx ?? skillIdx, x: u.x, y: u.y - 46, dur: 520 });
+  const st = fxStyle(h, skill());
+  if (u.side === 'enemy') { skillHit(u, st, h); return; }
+  // 補血、護盾打在自己人身上：圖小一點，碎片往上飄
+  fxPush({ type: 'parts', parts: motifParts(st, u.x, u.y - 46, 10), dur: 800 });
+  fxPush({ type: 'skill', img: st.img, row: st.row, x: u.x, y: u.y - 46, size: 160, dur: 560 });
+}
+// ───── 每招自己的特效 ─────
+// 同一套白色十字星和方塊碎片每招都一樣，看起來就差不多。這裡讓每一招有自己的：
+// 主題（冰、火、水、愛心、雷、音符、金幣、箭、碎石、魂、斬）決定碎片長怎樣、怎麼飛；
+// 顏色從那一招的特效圖取，所以同一個角色的三招顏色也不同；越大的招圖越大、停越久。
+const MOTIFS = [
+  ['heart', /心|緣|紅線|鴛鴦|姻|赤繩/], ['ice', /冰|雪|霜|寒|凍/], ['water', /水|浪|潮|海|湯|泉|淹/],
+  ['fire', /火|焰|燒|日|陽|炎|熔|鍛|聖詩/], ['bolt', /雷|電|閃|天空|神威|審判/], ['note', /歌|琴|音|聲|響|吟|低語|催眠|波/],
+  ['coin', /金|錢|寶|財|元寶|福/], ['arrow', /箭|射|弓|連珠/], ['rock', /石|岩|山|崩|棒|錘|砸|震|鐵|盾|掃|筋斗|天宮/],
+  ['soul', /魂|冥|鬼|咒|影|死|恐|血|凝視|瞳|眼|勾|籠罩|牆|定身|囚|七日|門/], ['slash', /斬|刀|劍|刺|突|爪|剪|裂|撕|擊|襲|咬|噬|口罩|手/],
+];
+const FX_STYLE = new Map();
+function fxImg(id) {
+  return SKILL_FX[id] || (SKILL_FX[id] = Object.assign(new Image(), { src: (window.EMBED && EMBED[`assets/skills/${id}.png`]) || `assets/skills/${id}.png` }));
+}
+function fxStyle(h, sk) {
+  const idx = h.skills.indexOf(sk), row = sk.fx ?? Math.max(0, idx), key = h.id + '|' + sk.name;
+  let st = FX_STYLE.get(key);
+  if (!st) {
+    const m = MOTIFS.find(([, re]) => re.test(sk.name)) || MOTIFS.find(([, re]) => re.test(sk.desc || '')) || [sk.melee ? 'slash' : 'spark'];
+    st = { motif: m[0], row, tier: idx === 2 ? 2 : idx >= 1 ? 1 : 0, img: fxImg(h.id), pal: [h.color, '#fff', h.color], melee: !!sk.melee };
+    FX_STYLE.set(key, st);
+  }
+  if (!st.sampled && st.img.complete && st.img.naturalWidth) { st.pal = samplePal(st.img, st.row, h.color); st.sampled = true; st.img = feather(st.img); }
+  return st;
+}
+// 取那一招特效圖最亮那幾格的顏色：主色、亮色、暗色
+function samplePal(img, row, fall) {
+  try {
+    const c = document.createElement('canvas'); c.width = 96 * 3; c.height = 96; const x = c.getContext('2d');
+    x.drawImage(img, 96, row * 96, 288, 96, 0, 0, 288, 96);
+    const d = x.getImageData(0, 0, 288, 96).data, bins = new Map();
+    for (let i = 0; i < d.length; i += 16) {
+      const r = d[i], gg = d[i + 1], b = d[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+      if (mx < 90 || mx - mn < 50) continue; // 黑底和灰白不算
+      const k = (r >> 5) + ',' + (gg >> 5) + ',' + (b >> 5), o = bins.get(k) || { n: 0, r: 0, g: 0, b: 0 };
+      o.n++; o.r += r; o.g += gg; o.b += b; bins.set(k, o);
+    }
+    const top = [...bins.values()].sort((a, b) => b.n - a.n);
+    if (!top.length) return [fall, '#fff', fall];
+    const hex = (o, f = 1) => '#' + [o.r, o.g, o.b].map((v) => Math.max(0, Math.min(255, Math.round(v / o.n * f))).toString(16).padStart(2, '0')).join('');
+    const main = top[0], alt = top.find((o) => Math.abs(o.r / o.n - main.r / main.n) + Math.abs(o.g / o.n - main.g / main.n) + Math.abs(o.b / o.n - main.b / main.n) > 120) || main;
+    return [hex(main), hex({ n: 1, r: 255 - (255 - main.r / main.n) * 0.35, g: 255 - (255 - main.g / main.n) * 0.35, b: 255 - (255 - main.b / main.n) * 0.35 }), hex(alt)];
+  } catch (e) { return [fall, '#fff', fall]; }
+}
+// 有些圖（媽祖的浪）畫滿整格，放大後會看到方形邊：每格四周淡掉
+const FEATHER = new Map();
+function feather(img) {
+  if (FEATHER.has(img)) return FEATHER.get(img);
+  let out = img;
+  try {
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; const x = c.getContext('2d');
+    x.drawImage(img, 0, 0); x.globalCompositeOperation = 'destination-in';
+    for (let cy = 0; cy < c.height; cy += 96) for (let cx = 0; cx < c.width; cx += 96) {
+      const gr = x.createRadialGradient(cx + 48, cy + 48, 40, cx + 48, cy + 48, 68); gr.addColorStop(0, '#000'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = gr; x.fillRect(cx, cy, 96, 96);
+    }
+    out = c;
+  } catch (e) { /* 不行就用原圖 */ }
+  FEATHER.set(img, out); return out;
+}
+const fxReady = (im) => im && (im.naturalWidth || (im.tagName === 'CANVAS' && im.width));
+const rr = (a, b) => a + Math.random() * (b - a);
+// 一次噴出一把碎片：形狀、速度、重力照主題
+function motifParts(st, x, y, n, dir = 0) {
+  const P = [], [c0, c1, c2] = st.pal, M = st.motif, pick = () => [c0, c1, c2][Math.floor(Math.random() * 3)];
+  for (let i = 0; i < n; i++) {
+    const a = rr(0, Math.PI * 2), s = rr(0.5, 1);
+    const p = { x: x + rr(-8, 8), y: y + rr(-8, 8), vx: Math.cos(a) * s * 260, vy: Math.sin(a) * s * 260, g: 0, size: rr(5, 10), color: pick(), shape: 'sq', spin: rr(-8, 8), life: rr(0.6, 1) };
+    if (M === 'ice') { p.shape = 'shard'; p.vx *= 1.5; p.vy *= 1.5; p.g = 300; p.size = rr(8, 16); p.color = Math.random() < 0.4 ? '#fff' : pick(); }
+    if (M === 'fire') { p.shape = Math.random() < 0.25 ? 'smoke' : 'ember'; p.vx *= 0.5; p.vy = rr(-260, -80); p.g = -120; p.size = rr(6, 12); if (p.shape === 'smoke') { p.color = '#3a2a2a'; p.size = rr(14, 22); } }
+    if (M === 'water') { p.shape = 'drop'; p.vx *= 0.7; p.vy = rr(-420, -160); p.g = 1100; p.size = rr(5, 9); }
+    if (M === 'heart') { p.shape = 'heart'; p.vx *= 0.45; p.vy = rr(-170, -60); p.g = -20; p.size = rr(9, 15); }
+    if (M === 'bolt') { p.shape = 'spark'; p.vx *= 1.8; p.vy *= 1.8; p.size = rr(3, 6); p.color = Math.random() < 0.5 ? '#fff' : pick(); }
+    if (M === 'note') { p.shape = Math.random() < 0.5 ? 'note' : 'note2'; p.vx *= 0.55; p.vy = rr(-180, -60); p.g = -10; p.size = rr(12, 18); p.spin = 0; }
+    if (M === 'coin') { p.shape = 'coin'; p.vx *= 0.8; p.vy = rr(-480, -220); p.g = 1200; p.size = rr(7, 10); p.color = Math.random() < 0.6 ? '#ffd040' : '#fff4a0'; }
+    if (M === 'arrow') { const b = dir + rr(-0.5, 0.5), v = rr(220, 420); p.shape = 'streak'; p.vx = Math.cos(b) * v; p.vy = Math.sin(b) * v; p.size = rr(14, 26); }
+    if (M === 'rock') { p.shape = 'rock'; p.vx *= 1.1; p.vy = rr(-460, -120); p.g = 1300; p.size = rr(6, 13); p.color = Math.random() < 0.5 ? '#9a8a78' : pick(); }
+    if (M === 'soul') { p.shape = Math.random() < 0.6 ? 'wisp' : 'smoke'; p.vx *= 0.35; p.vy = rr(-150, -40); p.g = -40; p.size = rr(10, 20); if (p.shape === 'smoke') p.color = '#24102e'; }
+    if (M === 'slash') { p.shape = 'spark'; const b = dir + rr(-1, 1); p.vx = Math.cos(b) * rr(200, 480); p.vy = Math.sin(b) * rr(200, 480); p.size = rr(3, 5); p.g = 500; }
+    if (M === 'spark') { p.g = 400; }
+    P.push(p);
+  }
+  return P;
+}
+// 命中那一下：主題碎片＋主題的大形狀（斬痕、落雷、地裂、水花、冰晶…）＋特效圖
+function skillHit(u, st, from) {
+  const x = u.x, y = u.y - 46, T = st.tier, dir = Math.atan2(y - from.y + 46, x - from.x);
+  const n = [14, 20, 30][T];
+  fxPush({ type: 'parts', parts: motifParts(st, x, y, n, dir), dur: 900 + T * 150 });
+  const M = st.motif, [c0, c1] = st.pal;
+  if (M === 'slash' || (st.melee && M !== 'rock')) for (let i = 0; i <= T; i++) fxPush({ type: 'slash', x, y, a: (from.x > x ? Math.PI : 0) + rr(-0.9, 0.9) + i * 1.1, r: 70 + T * 22, color: c0, hi: c1, dur: 260, t0: performance.now() + i * 70 });
+  if (M === 'bolt') fxPush({ type: 'zap', x, y, color: c0, hi: c1, seed: Math.random() * 99, w: 6 + T * 3, dur: 320 });
+  if (M === 'rock' || (st.melee && M === 'rock')) { fxPush({ type: 'ground', x, y: u.y, color: c0, r: 60 + T * 30, dur: 520, crack: true, seed: Math.random() * 9 }); shake(6 + T * 3, 220); }
+  if (M === 'water') fxPush({ type: 'ground', x, y: u.y, color: c0, r: 70 + T * 26, dur: 600 });
+  if (M === 'ice') fxPush({ type: 'crystal', x, y, color: c1, r: 40 + T * 16, dur: 520, seed: Math.random() * 6 });
+  if (M === 'note') for (let i = 0; i < 2 + T; i++) fxPush({ type: 'ring', x, y, color: i % 2 ? c1 : c0, dur: 600, t0: performance.now() + i * 110 });
+  if (M === 'soul') fxPush({ type: 'implode', x, y, color: c0, r: 80 + T * 20, dur: 420 });
+  if (M === 'fire') fxPush({ type: 'pillar', x, y: u.y, color: c0, hi: c1, h: 110 + T * 50, dur: 480 });
+  if (M === 'heart') fxPush({ type: 'bigHeart', x, y, color: c0, dur: 500 });
+  if (M === 'arrow') for (let i = 0; i < 2 + T; i++) fxPush({ type: 'streakIn', x, y, a: dir + rr(-0.25, 0.25), color: c1, dur: 180, t0: performance.now() + i * 50 });
+  const S = [176, 214, 280][T];
+  fxPush({ type: 'skill', img: st.img, row: st.row, x, y, size: S, dur: [560, 640, 780][T], flip: from.x > x });
+  if (T === 2) fxPush({ type: 'tint', color: c0, a: 0.18, dur: 260 });
+}
+// 遠程招出手前：該招顏色的碎片往神魔手上聚過來
+function gatherFx(h, st) {
+  const P = [], [c0, c1, c2] = st.pal, x = h.x, y = h.y - 46;
+  for (let i = 0; i < 16 + st.tier * 8; i++) { const a = rr(0, Math.PI * 2), d = rr(70, 130); P.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, tx: x, ty: y, color: [c0, c1, c2][i % 3], size: rr(4, 8) }); }
+  fxPush({ type: 'gather', parts: P, shape: st.motif, dur: 450 });
+}
+// 大招：畫面暗下來，一道該招顏色的光帶掃過去，寫上招名
+function ultBand(h, sk, st) {
+  fxPush({ type: 'band', color: st.pal[0], hi: st.pal[1], text: sk.name, y: h.y - 170, dur: 900 });
+}
+function drawMotifShape(shape, x, y, s, color, k, spin) {
+  g.fillStyle = color;
+  switch (shape) {
+    case 'shard': g.save(); g.translate(x, y); g.rotate(spin * k); g.beginPath(); g.moveTo(0, -s); g.lineTo(s * 0.35, 0); g.lineTo(0, s); g.lineTo(-s * 0.35, 0); g.closePath(); g.fill(); g.restore(); break;
+    case 'ember': g.fillRect(x - s / 2, y - s / 2, s, s); g.fillStyle = '#fff6c0'; g.fillRect(x - s / 5, y - s / 5, s / 2.5, s / 2.5); break;
+    case 'smoke': g.globalAlpha *= 0.55; g.beginPath(); g.arc(x, y, s * (0.6 + k), 0, Math.PI * 2); g.fill(); break;
+    case 'drop': g.beginPath(); g.arc(x, y, s * 0.6, 0, Math.PI * 2); g.fill(); g.fillStyle = '#fff'; g.fillRect(x - s * 0.3, y - s * 0.4, s * 0.3, s * 0.3); break;
+    case 'heart': g.beginPath(); g.moveTo(x, y + s * 0.5); g.bezierCurveTo(x - s * 1.1, y - s * 0.2, x - s * 0.5, y - s * 1.1, x, y - s * 0.45); g.bezierCurveTo(x + s * 0.5, y - s * 1.1, x + s * 1.1, y - s * 0.2, x, y + s * 0.5); g.fill(); break;
+    case 'spark': g.fillRect(x - s / 2, y - s * 1.5, s, s * 3); g.fillRect(x - s * 1.5, y - s / 2, s * 3, s); break;
+    case 'note': case 'note2': g.font = `bold ${Math.round(s * 1.6)}px sans-serif`; g.textAlign = 'center'; g.fillText(shape === 'note' ? '♪' : '♫', x, y); break;
+    case 'coin': { const w = Math.abs(Math.cos(k * 14 + spin)) * s + 1.5; g.beginPath(); g.ellipse(x, y, w, s, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = '#a06a00'; g.fillRect(x - w * 0.25, y - s * 0.3, w * 0.5, s * 0.6); break; }
+    case 'rock': g.save(); g.translate(x, y); g.rotate(spin * k); g.fillRect(-s / 2, -s / 2, s, s * 0.8); g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(-s / 2, s * 0.1, s, s * 0.2); g.restore(); break;
+    case 'wisp': g.globalAlpha *= 0.8; g.beginPath(); g.ellipse(x, y, s * 0.45, s * 0.9, Math.sin(k * 8 + spin) * 0.4, 0, Math.PI * 2); g.fill(); g.fillStyle = '#000'; g.fillRect(x - s * 0.25, y - s * 0.3, 3, 3); g.fillRect(x + s * 0.1, y - s * 0.3, 3, 3); break;
+    default: g.fillRect(x - s / 2, y - s / 2, s, s);
+  }
+}
+function drawSkillFx(e, k, now) {
+  if (e.type === 'parts') {
+    const t = k * e.dur / 1000;
+    for (const p of e.parts) {
+      const lk = k / p.life; if (lk >= 1) continue;
+      const x = p.x + p.vx * t, y = p.y + p.vy * t + 0.5 * p.g * t * t;
+      g.globalAlpha = 1 - lk * lk;
+      if (p.shape === 'streak') { const L = Math.hypot(p.vx, p.vy) || 1; g.strokeStyle = p.color; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x - p.vx / L * p.size, y - p.vy / L * p.size); g.stroke(); }
+      else drawMotifShape(p.shape, x, y, p.size * (p.shape === 'smoke' ? 1 : 1 - lk * 0.4), p.color, lk, p.spin);
+    }
+    g.globalAlpha = 1;
+  }
+  if (e.type === 'slash') {
+    // 一道新月形的斬痕，先畫出來再變細消失
+    const grow = Math.min(1, k * 3), fade = 1 - Math.max(0, (k - 0.3) / 0.7);
+    g.save(); g.translate(e.x, e.y); g.rotate(e.a); g.globalAlpha = fade; g.shadowColor = e.color; g.shadowBlur = 16;
+    const a0 = -1.2, a1 = a0 + 2.4 * grow, R = e.r, w = 16 * fade + 2;
+    g.fillStyle = e.color; g.beginPath(); g.arc(0, 0, R, a0, a1); g.arc(-w, 0, R - 2, a1, a0, true); g.closePath(); g.fill();
+    g.fillStyle = e.hi; g.beginPath(); g.arc(0, 0, R - 2, a0 + 0.15, a1 - 0.05); g.arc(-w * 0.45, 0, R - 4, a1 - 0.05, a0 + 0.15, true); g.closePath(); g.fill();
+    g.restore();
+  }
+  if (e.type === 'zap') {
+    // 從天上劈下來的閃電
+    g.save(); g.globalAlpha = k < 0.5 ? 1 : 1 - (k - 0.5) * 2; g.lineJoin = 'miter'; g.shadowColor = e.color; g.shadowBlur = 20;
+    let s = e.seed; const pts = [{ x: e.x + Math.sin(s) * 40, y: VIEW_Y }];
+    for (let y = VIEW_Y + 40; y < e.y; y += 38) { s += 1.7; pts.push({ x: e.x + Math.sin(s * 3.1) * 28 * (1 - (y - VIEW_Y) / (e.y - VIEW_Y + 1)), y }); }
+    pts.push({ x: e.x, y: e.y });
+    for (const [c, w] of [[e.color, e.w * 2], [e.hi, e.w]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.stroke(); }
+    g.restore();
+  }
+  if (e.type === 'ground') {
+    // 地上：壓扁的衝擊圈（水花／震波），重的再加裂縫
+    g.save(); g.globalAlpha = 1 - k; g.strokeStyle = e.color; g.lineWidth = 6 * (1 - k) + 2;
+    g.beginPath(); g.ellipse(e.x, e.y, e.r * (0.3 + k), e.r * 0.3 * (0.3 + k), 0, 0, Math.PI * 2); g.stroke();
+    if (e.crack) { g.strokeStyle = '#1a1010'; g.lineWidth = 4; for (let i = 0; i < 6; i++) { const a = e.seed + i * 1.05; let px = e.x, py = e.y; g.beginPath(); g.moveTo(px, py); for (let j = 1; j <= 3; j++) { px = e.x + Math.cos(a + Math.sin(j * 3 + i) * 0.3) * e.r * 0.33 * j * Math.min(1, k * 4); py = e.y + Math.sin(a) * e.r * 0.1 * j * Math.min(1, k * 4); g.lineTo(px, py); } g.stroke(); } }
+    g.restore();
+  }
+  if (e.type === 'crystal') {
+    // 冰晶：六根冰刺一下子長出來
+    g.save(); g.globalAlpha = 1 - k * k; g.fillStyle = e.color; g.translate(e.x, e.y); g.rotate(e.seed);
+    const L = e.r * Math.min(1, k * 5);
+    for (let i = 0; i < 6; i++) { g.rotate(Math.PI / 3); g.beginPath(); g.moveTo(0, -L); g.lineTo(5, -L * 0.3); g.lineTo(0, 0); g.lineTo(-5, -L * 0.3); g.closePath(); g.fill(); }
+    g.restore();
+  }
+  if (e.type === 'implode') { g.globalAlpha = 1 - k; g.strokeStyle = e.color; g.lineWidth = 8 * k + 2; g.beginPath(); g.arc(e.x, e.y, e.r * (1 - k) + 8, 0, Math.PI * 2); g.stroke(); g.fillStyle = '#100018'; g.globalAlpha = 0.5 * (1 - k); g.beginPath(); g.arc(e.x, e.y, 26 * (1 - k) + 6, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; }
+  if (e.type === 'pillar') {
+    // 火柱：從腳下竄上去
+    const up = Math.min(1, k * 4), w = 36 * (1 - k * 0.6);
+    g.save(); g.globalAlpha = 1 - k; g.globalCompositeOperation = 'lighter';
+    g.fillStyle = e.color; g.fillRect(e.x - w / 2, e.y - e.h * up, w, e.h * up);
+    g.fillStyle = e.hi; g.fillRect(e.x - w / 5, e.y - e.h * up * 0.9, w / 2.5, e.h * up * 0.9); g.restore();
+  }
+  if (e.type === 'bigHeart') { const s = 14 + k * 46; g.save(); g.globalAlpha = 1 - k; g.lineWidth = 5; g.strokeStyle = e.color; g.beginPath(); g.moveTo(e.x, e.y + s * 0.5); g.bezierCurveTo(e.x - s * 1.1, e.y - s * 0.2, e.x - s * 0.5, e.y - s * 1.1, e.x, e.y - s * 0.45); g.bezierCurveTo(e.x + s * 0.5, e.y - s * 1.1, e.x + s * 1.1, e.y - s * 0.2, e.x, e.y + s * 0.5); g.stroke(); g.restore(); }
+  if (e.type === 'streakIn') { const d = 160 * (1 - k); g.globalAlpha = 1 - k; g.strokeStyle = e.color; g.lineWidth = 4; g.beginPath(); g.moveTo(e.x - Math.cos(e.a) * (d + 70), e.y - Math.sin(e.a) * (d + 70)); g.lineTo(e.x - Math.cos(e.a) * d, e.y - Math.sin(e.a) * d); g.stroke(); g.globalAlpha = 1; }
+  if (e.type === 'tint') { g.globalAlpha = e.a * (1 - k); g.fillStyle = e.color; g.fillRect(-20, VIEW_Y - 20, W + 40, H + 40); g.globalAlpha = 1; }
+  if (e.type === 'gather') {
+    const q = 1 - (1 - k) ** 2;
+    for (const p of e.parts) { g.globalAlpha = 0.4 + 0.6 * k; drawMotifShape(e.shape === 'note' ? 'note' : e.shape === 'heart' ? 'heart' : 'sq', p.x + (p.tx - p.x) * q, p.y + (p.ty - p.y) * q, p.size * (e.shape === 'note' || e.shape === 'heart' ? 1.6 : 1), p.color, k, 0); }
+    g.globalAlpha = 1;
+  }
+  if (e.type === 'band') {
+    // 大招：暗場＋光帶＋招名
+    const inK = Math.min(1, k * 5), outK = k > 0.75 ? (k - 0.75) / 0.25 : 0;
+    g.save(); g.globalAlpha = 0.45 * inK * (1 - outK); g.fillStyle = '#000'; g.fillRect(-20, VIEW_Y - 20, W + 40, H + 40);
+    const y = Math.max(VIEW_Y + 60, Math.min(VIEW_Y + H - 160, e.y)), bh = 64 * inK * (1 - outK);
+    g.globalAlpha = 0.9 * (1 - outK); const sx = -W + W * 2 * Math.min(1, k * 2.2);
+    const gr = g.createLinearGradient(sx - W, 0, sx + W * 0.3, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.7, e.color); gr.addColorStop(1, e.hi);
+    g.fillStyle = gr; g.fillRect(-20, y - bh / 2, W + 40, bh);
+    g.fillStyle = e.hi; g.fillRect(-20, y - bh / 2 - 3, W + 40, 3); g.fillRect(-20, y + bh / 2, W + 40, 3);
+    g.globalAlpha = 1 - outK; g.font = '900 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    const tx = W / 2 + (1 - inK) * 120; g.lineWidth = 8; g.strokeStyle = '#000'; g.strokeText(e.text, tx, y); g.fillStyle = '#fff'; g.fillText(e.text, tx, y); g.textBaseline = 'alphabetic';
+    g.restore();
+  }
 }
 function float(u, text, color, size = 22) { fxPush({ type: 'text', x: u.x, y: u.y - 112, text, color, size, dur: 1000 }); }
 
@@ -2622,6 +2834,8 @@ function render(now) {
   effects = (effects || []).filter((e) => now < e.t0 + e.dur);
   for (const e of effects) {
     const k = (now - e.t0) / e.dur;
+    if (k < 0) continue;
+    drawSkillFx(e, k, now);
     if (e.type === 'text') { g.globalAlpha = 1 - k * k; g.font = `bold ${e.size}px sans-serif`; g.textAlign = 'center'; g.fillStyle = '#000'; g.fillText(e.text, e.x + 2, e.y - k * 30 + 2); g.fillStyle = e.color; g.fillText(e.text, e.x, e.y - k * 30); g.globalAlpha = 1; }
     if (e.type === 'burst') for (let s = 0; s < 12; s++) { const a = s * 0.52 + e.seed, d = 8 + k * 46; g.globalAlpha = 1 - k; g.fillStyle = s % 3 ? e.color : '#fff'; g.fillRect(e.x + Math.cos(a) * d - 4, e.y + Math.sin(a) * d - 4, 8, 8); g.globalAlpha = 1; }
     if (e.type === 'ring') { g.globalAlpha = 1 - k; g.strokeStyle = e.color; g.lineWidth = 4; g.beginPath(); g.arc(e.x, e.y, 20 + k * 40, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1; }
@@ -2629,7 +2843,7 @@ function render(now) {
     if (e.type === 'gaze') { g.globalAlpha = 0.5 * (1 - k); g.fillStyle = '#ff3048'; g.fillRect(0, FLOOR, W, H - FLOOR); g.globalAlpha = 1; }
     if (e.type === 'charge' && !e.u.dead) { g.globalAlpha = 1 - k; g.strokeStyle = e.color; g.lineWidth = 6; g.shadowColor = e.color; g.shadowBlur = 20; g.beginPath(); g.arc(e.u.x, e.u.y - 46, 60 - k * 40, 0, Math.PI * 2); g.stroke(); g.shadowBlur = 0; g.globalAlpha = 1; }
     if (e.type === 'area') { g.globalAlpha = 0.5 * (1 - k); g.fillStyle = e.color; g.beginPath(); e.poly.forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)); g.closePath(); g.fill(); g.globalAlpha = 1; }
-    if (e.type === 'skill' && e.img.complete && e.img.naturalWidth) { const f = Math.min(4, Math.floor(k * 5)); g.save(); g.globalCompositeOperation = 'lighter'; g.imageSmoothingEnabled = false; g.drawImage(e.img, f * 96, e.row * 96, 96, 96, e.x - 72, e.y - 72, 144, 144); g.restore(); }
+    if (e.type === 'skill' && fxReady(e.img)) { const f = Math.min(4, Math.floor(k * 5)); g.save(); g.globalCompositeOperation = 'lighter'; g.imageSmoothingEnabled = false; const S = e.size || 144, pop = k < 0.12 ? 0.7 + k / 0.12 * 0.3 : 1; g.translate(e.x, e.y); if (e.flip) g.scale(-1, 1); g.scale(pop, pop); g.drawImage(e.img, f * 96, e.row * 96, 96, 96, -S / 2, -S / 2, S, S); g.restore(); }
     if (e.type === 'dmg') {
       const pop = k < 0.1 ? 1.9 - k / 0.1 * 0.9 : 1, y = e.y - (1 - (1 - k) ** 3) * 40;
       g.save(); g.globalAlpha = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1; g.translate(e.x, y); g.scale(pop, pop);
@@ -2659,34 +2873,30 @@ function render(now) {
 }
 
 function drawBolt(b, now) {
-  const p = { x: b.x, y: b.y - 46 }, tr = b.trail;
+  const p = { x: b.x, y: b.y - 46 }, tr = b.trail, st = b.st;
   if (!tr.length || dist(tr[tr.length - 1], p) > 3) { tr.push(p); if (tr.length > 18) tr.shift(); }
   const prev = tr.length > 2 ? tr[tr.length - 3] : { x: p.x - 1, y: p.y }, ang = Math.atan2(p.y - prev.y, p.x - prev.x);
-  // 尾巴
+  const M = st ? st.motif : '', pal = st ? st.pal : [b.color, '#fff', b.color];
+  // 尾巴：顏色跟那一招一樣，愛心拖細紅線，其他拖光帶
   g.lineCap = 'round';
   for (let i = 1; i < tr.length; i++) {
     const k = i / tr.length;
-    g.globalAlpha = k * 0.8; g.strokeStyle = b.kind === 'yukionna' ? '#e0f6ff' : b.color; g.lineWidth = (b.kind === 'yuelao' ? 5 : 14) * k;
+    g.globalAlpha = k * 0.8; g.strokeStyle = M === 'ice' ? '#e0f6ff' : pal[0]; g.lineWidth = (M === 'heart' || b.kind === 'yuelao' ? 5 : M === 'arrow' ? 6 : 14) * k;
     g.beginPath(); g.moveTo(tr[i - 1].x, tr[i - 1].y); g.lineTo(tr[i].x, tr[i].y); g.stroke();
   }
+  // 尾巴上掉的碎片：冰晶、火星、水滴、愛心、音符、金幣、魂火…
+  const shape = { ice: 'shard', fire: 'ember', water: 'drop', heart: 'heart', note: 'note', coin: 'coin', soul: 'wisp', rock: 'rock', bolt: 'spark', slash: 'spark', arrow: 'spark' }[M] || 'sq';
+  tr.forEach((q, i) => { if (i % 3) return; const k = i / tr.length; g.globalAlpha = k; drawMotifShape(shape, q.x + Math.sin(i * 2.3 + now / 90) * 9, q.y + Math.cos(i * 1.7 + now / 110) * 9 + (M === 'fire' ? -(1 - k) * 16 : M === 'water' || M === 'coin' ? (1 - k) * 14 : 0), (shape === 'note' || shape === 'heart' || shape === 'wisp' ? 11 : 6) * (0.5 + k * 0.5), i % 6 ? pal[0] : pal[1], k, i); });
   g.globalAlpha = 1;
-  if (b.kind === 'yukionna') { g.fillStyle = '#fff'; tr.forEach((q, i) => { if (i % 3 === 0) g.fillRect(q.x - 2 + Math.sin(i + now / 80) * 6, q.y - 2 + Math.cos(i) * 6, 4, 4); }); }
-  g.save(); g.translate(p.x, p.y); g.rotate(ang); g.shadowColor = b.color; g.shadowBlur = 24;
-  if (b.kind === 'guangong') {
-    // 月牙形刀氣
-    g.fillStyle = '#80ffb0'; g.beginPath(); g.arc(0, 0, 28, -1.3, 1.3); g.arc(-12, 0, 24, 1.1, -1.1, true); g.closePath(); g.fill();
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(2, 0, 22, -0.9, 0.9); g.arc(-8, 0, 20, 0.8, -0.8, true); g.closePath(); g.fill();
-  } else if (b.kind === 'yuelao') {
-    // 愛心
-    g.rotate(-ang); g.fillStyle = b.color; g.beginPath(); g.moveTo(0, 12);
-    g.bezierCurveTo(-26, -6, -12, -26, 0, -12); g.bezierCurveTo(12, -26, 26, -6, 0, 12); g.fill();
-    g.fillStyle = '#ffd0e0'; g.fillRect(-9, -14, 5, 5);
-  } else if (b.kind === 'yukionna') {
-    // 冰刺
-    g.fillStyle = '#c0ecff'; g.beginPath(); g.moveTo(28, 0); g.lineTo(-10, -11); g.lineTo(-4, 0); g.lineTo(-10, 11); g.closePath(); g.fill();
-    g.fillStyle = '#fff'; g.beginPath(); g.moveTo(24, 0); g.lineTo(-2, -5); g.lineTo(-2, 5); g.closePath(); g.fill();
-  } else { g.fillStyle = b.color; g.beginPath(); g.arc(0, 0, 13, 0, Math.PI * 2); g.fill(); }
-  g.restore(); g.shadowBlur = 0;
+  const img = st && st.img;
+  if (fxReady(img)) {
+    // 飛出去的就是那一招特效圖本身（前三格輪播），朝飛的方向翻面
+    const f = Math.floor(now / 90) % 3, S = [104, 120, 150][st.tier];
+    g.save(); g.translate(p.x, p.y); if (Math.cos(ang) < 0) g.scale(-1, 1); g.globalCompositeOperation = 'lighter'; g.imageSmoothingEnabled = false;
+    g.drawImage(img, f * 96, st.row * 96, 96, 96, -S / 2, -S / 2, S, S); g.restore();
+    return;
+  }
+  g.save(); g.translate(p.x, p.y); g.shadowColor = pal[0]; g.shadowBlur = 24; g.fillStyle = pal[0]; g.beginPath(); g.arc(0, 0, 13, 0, Math.PI * 2); g.fill(); g.restore(); g.shadowBlur = 0;
 }
 
 // ───── 介面 ─────
