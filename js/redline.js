@@ -50,6 +50,13 @@ function dmgNum(u, n, color, big) {
 }
 const HIT_R = 42;
 
+// 招式按鈕上的形狀小圖示和一句話
+const SHAPE_ICON = {
+  line: 'M2 12 L14 4', dash: 'M2 8 L11 8 M8 4 L12 8 L8 12', free: 'M1 10 Q4 2 8 8 T15 6', zigzag: 'M1 12 L5 4 L9 12 L13 4 L15 8',
+  circle: 'M8 2 A6 6 0 1 1 7.9 2', tap: 'M4 4 h1 M8 10 h1 M12 5 h1',
+};
+const SHAPE_HINT = { line: '直直射出', dash: '衝到最近', free: '掃過全部', zigzag: '轉彎加關', circle: '圈住全部', tap: '依序點' };
+const shapeIcon = (k) => `<svg class="shp" viewBox="0 0 16 16"><path d="${SHAPE_ICON[k]}"/></svg>`;
 const SHAPES = { line: '直線', dash: '衝刺', free: '自由線', zigzag: '折線', circle: '畫圈', tap: '連點' };
 const HOW = {
   line: '從<b>自己身上</b>往想打的方向拉一條直線，線上的敵人都會中。',
@@ -872,6 +879,23 @@ cv.addEventListener('pointermove', (ev) => {
   if (pathLen() >= max - 0.5) endDraw();
   updateUi();
 });
+const zzCount = () => hits.filter((x) => x.side === 'enemy').length;
+const zzNote = (p, text, color, size) => fxPush({ type: 'text', x: p.x, y: p.y - 30, text, color, size, dur: 900 });
+// 折線畫成一段一段的直線：把手指的軌跡化簡成轉角（Ramer–Douglas–Peucker）
+function corners(pts, eps = 16) {
+  if (pts.length < 3) return pts.slice();
+  const a = pts[0], b = pts[pts.length - 1], L = dist(a, b) || 1;
+  let k = 0, far = -1;
+  for (let i = 1; i < pts.length - 1; i++) { const p = pts[i], d = Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / L; if (d > far) far = d, k = i; }
+  if (far < eps) return [a, b];
+  return [...corners(pts.slice(0, k + 1), eps).slice(0, -1), ...corners(pts.slice(k), eps)];
+}
+// 自由線畫成滑順曲線（經過每段中點的二次曲線）
+function smoothPath(pts) {
+  g.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length - 1; i++) g.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
+  const z = pts[pts.length - 1]; g.lineTo(z.x, z.y);
+}
 // 折線：線每穿進敵人一次算過一關，在敵人身上轉彎（超過 60 度）再多一關；隊友經過算一次
 function zigzagStep(a, b) {
   const L = dist(a, b) || 1, d = { x: (b.x - a.x) / L, y: (b.y - a.y) / L }, cap = skill().cap || 5;
@@ -884,11 +908,12 @@ function zigzagStep(a, b) {
     if (!inNow) { zz.delete(u); continue; }
     const full = hits.filter((x) => x.side === 'enemy').length >= cap;
     // 穿進敵人就算過一關
-    if (!v) { zz.set(u, { d, done: false }); if (!full) { hits.push(u); hitAt.push(path.length - 1); } continue; }
+    if (!v) { zz.set(u, { d, done: false }); if (!full) { hits.push(u); hitAt.push(path.length - 1); zzNote(b, `第 ${zzCount()} 關`, '#fff', 15); } continue; }
     // 在敵人身上轉彎再多過一關
     if (!v.done && v.d.x * d.x + v.d.y * d.y < 0.5 && !full) {
       v.done = true; hits.push(u); hitAt.push(path.length - 1);
       fxPush({ type: 'ring', x: b.x, y: b.y, color: '#ffe070', dur: 400 });
+      zzNote(b, `轉彎 +1・第 ${zzCount()} 關`, '#ffe070', 18); sfx('click');
     }
   }
 }
@@ -2888,9 +2913,32 @@ function render(now) {
       // 按下出招後，線閃一下就淡掉，才看得清楚攻擊
       g.globalAlpha = glow ? Math.max(0, 1 - (now - glow.t0) / glow.ms) : 0.9;
       if (glow) { g.shadowColor = col; g.shadowBlur = 18; }
-      g.beginPath(); path.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y));
-      if (sk.shape === 'circle' && closed) { g.closePath(); const a0 = g.globalAlpha; g.fillStyle = col; g.globalAlpha = a0 * 0.15; g.fill(); g.globalAlpha = a0; }
-      g.stroke(); g.shadowBlur = 0; g.globalAlpha = 1;
+      const a0 = g.globalAlpha, lw = g.lineWidth;
+      if (sk.shape === 'zigzag') {
+        // 折線：尖角直線段，轉角有方塊，每一關有號碼
+        const cs = corners(path);
+        g.lineJoin = 'miter'; g.lineCap = 'butt'; g.miterLimit = 10;
+        g.beginPath(); cs.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.stroke();
+        g.shadowBlur = 0; g.fillStyle = '#ffe070';
+        for (let i = 1; i < cs.length - 1; i++) { g.save(); g.translate(cs[i].x, cs[i].y); g.rotate(Math.PI / 4); g.fillRect(-5, -5, 10, 10); g.restore(); }
+        let n = 0;
+        hits.forEach((u, i) => {
+          if (u.side !== 'enemy') return; n++; const q = path[Math.min(hitAt[i], path.length - 1)]; if (!q) return;
+          g.fillStyle = '#000'; g.fillRect(q.x - 9, q.y - 9, 18, 18); g.strokeStyle = '#ffe070'; g.lineWidth = 2; g.strokeRect(q.x - 9, q.y - 9, 18, 18);
+          g.fillStyle = '#ffe070'; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillText(n, q.x, q.y + 5);
+        });
+        g.lineJoin = 'round'; g.lineCap = 'round';
+      } else if (sk.shape === 'free') {
+        // 自由線：像毛筆掃過去，外面一層淡淡的寬筆刷
+        g.lineWidth = lw * 3; g.globalAlpha = a0 * 0.3; g.beginPath(); smoothPath(path); g.stroke();
+        g.lineWidth = lw; g.globalAlpha = a0; g.beginPath(); smoothPath(path); g.stroke();
+      } else {
+        g.beginPath(); path.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y));
+      }
+      if (sk.shape === 'zigzag' || sk.shape === 'free') { g.shadowBlur = 0; g.globalAlpha = 1; }
+      else if (sk.shape === 'circle' && closed) { g.closePath(); const a0 = g.globalAlpha; g.fillStyle = col; g.globalAlpha = a0 * 0.15; g.fill(); g.globalAlpha = a0; }
+      if (sk.shape !== 'zigzag' && sk.shape !== 'free') g.stroke();
+      g.shadowBlur = 0; g.globalAlpha = 1;
     }
     // 預覽：每個目標會受到什麼
     if (!busy && hits.length && !drawing) {
@@ -3010,7 +3058,7 @@ function renderSkills() {
       return;
     }
     b.disabled = cd > 0 || busy;
-    b.innerHTML = `<b>${sk.name}${i === 2 ? '★' : ''}</b><span class="shape">${SHAPES[sk.shape]}${sk.melee ? '・近身' : ''}</span>${cd > 0 ? `・還要 ${cd} 輪` : sk.cd ? `・冷卻 ${sk.cd}` : ''}`;
+    b.innerHTML = `<b>${sk.name}${i === 2 ? '★' : ''}</b><span class="shape">${shapeIcon(sk.shape)}${SHAPE_HINT[sk.shape]}</span>${cd > 0 ? `・還要 ${cd} 輪` : sk.cd ? `・冷卻 ${sk.cd}` : ''}`;
     b.onclick = () => { if (busy) return; skillIdx = i; clearPath(); renderSkills(); };
     box.appendChild(b);
   });
