@@ -94,7 +94,8 @@ const Game = {
       items: {},       // 每一件裝備的實體 { uid: { b 原型, t 等級, lv, a 詞綴 } }
       mats: 0,         // 魂晶：拆裝備得到，拿來重洗詞綴、升階
       diffMax: 0,      // 解鎖到的塔深度（難度）：打穿第 10 層就開下一層
-      eq: {},          // 誰身上穿什麼 { id: { weapon, charm } }
+      codex: {},       // 裝備圖鑑：拿過的 { '原型:等級': 1 }
+      eq: {},          // 誰身上穿什麼 { id: { weapon, charm, charm2, charm3 } }
       regulars: { zhang: { act: 0, choices: [] }, kai: { act: 0, choices: [] } },
       life: null,
       opening: 'quit', // 開場（依前作結局）
@@ -118,6 +119,8 @@ const Game = {
     for (const [u, r] of Object.entries(s.items)) if (!Redline.regItem(u, r)) delete s.items[u];
     s.vault = (s.vault || []).filter((id) => GEAR[id]);
     for (const e of Object.values(s.eq || {})) for (const k in e) if (e[k] && !GEAR[e[k]]) e[k] = null;
+    // 舊存檔沒有圖鑑：用手上已經有的裝備補點亮
+    if (!s.codex) { s.codex = {}; for (const id of s.vault) Redline.codexLight(s.codex, id); }
   },
 
   persist() {
@@ -425,7 +428,7 @@ const Game = {
   // 出戰的三位：都穿背包裡的裝備（裝備永久保留）
   battleParty() {
     const L = this.save.life;
-    return L.party.filter((m) => !(L.sealed || []).includes(m.id)).map((m) => ({ id: m.id, tag: m.tag, hp: L.hp[m.id], maxHp: L.maxHp[m.id], gear: this.eqOf(m.id), res: (L.res || {})[m.id] || 0, dmgMul: m.tag === TAGS.now ? L.dmgMul || 1 : 1, lv: m.tag === TAGS.shadow ? m.level : this.lvOf(m.id).lv, picks: this.lvOf(m.id).pick }));
+    return L.party.filter((m) => !(L.sealed || []).includes(m.id)).map((m) => ({ id: m.id, tag: m.tag, hp: L.hp[m.id], maxHp: L.maxHp[m.id], gear: this.eqOf(m.id), res: (L.res || {})[m.id] || 0, dmgMul: (m.tag === TAGS.now ? L.dmgMul || 1 : 1) * (1 + Redline.codexBonus(this.save.codex || {})), lv: m.tag === TAGS.shadow ? m.level : this.lvOf(m.id).lv, picks: this.lvOf(m.id).pick }));
   },
 
   floorFoes(f) {
@@ -474,7 +477,7 @@ const Game = {
       floor: f,
       title: `第 ${f} 層${debtor ? '・追債人' : kind === 'boss' ? (f >= LIFE_FLOORS ? '・魔王' : '・樓層主管') : kind === 'elite' ? '・精英' : ''}`,
       note: `<p class="muted">第 ${this.lifeNo} 世・一世共 ${LIFE_FLOORS} 層${L.diff ? `・塔的深度 ${L.diff + 1}` : ''}</p>${debtor ? `<p>你的因果債 ${s.debt} 點，追債人找上門了。打倒他，債 -5，還會掉一件裝備。</p>` : ''}`,
-      foes, scale: (1 + 0.13 * (f - 1) + 0.12 * (this.lifeNo - 1)) * (1 + 0.3 * (L.diff || 0)), up: L.up, debt: s.debt,
+      foes, scale: (1 + 0.13 * (f - 1) + 0.12 * (this.lifeNo - 1)) * (1 + 0.3 * (L.diff || 0)), up: { ...L.up, ink: L.up.ink * (1 + Redline.codexBonus(s.codex || {})) }, debt: s.debt,
       party: this.battleParty(),
       gearButton: () => Redline.gearBox(this.gearStore(), () => this.fight(), '開始'),
       onEnd: (r) => this.afterFloor(f, r),
@@ -485,6 +488,7 @@ const Game = {
     const s = this.save, L = s.life;
     return { note: '裝備永久保留，轉生也帶著走。', bag: s.vault, eq: s.eq, heroes: L.party.map((m) => m.id), anyKind: (hid) => L.form === 'human' && hid === L.hero, save: () => this.persist(),
       toss: (id) => { s.vault.splice(s.vault.indexOf(id), 1); delete s.items[id]; },
+      codex: s.codex,
       craft: { mats: () => s.mats || 0, add: (n) => { s.mats = Math.max(0, (s.mats || 0) + n); }, rec: (id) => s.items[id], set: (id, r) => { s.items[id] = r; } } };
   },
 
@@ -589,7 +593,7 @@ const Game = {
     const n = (kind === 'boss' ? 4 : kind === 'elite' ? 3 : Math.random() < 0.4 ? 2 : 1) + (d >= 2 ? 1 : 0);
     const ids = [];
     for (let i = 0; i < n; i++) {
-      const t = roll(), sl = i === 1 ? (GEAR[ids[0]].slot === 'weapon' ? 'charm' : 'weapon') : Math.random() < 0.5 ? 'weapon' : 'charm';
+      const t = roll(), sl = i === 1 ? (GEAR[ids[0]].slot === 'weapon' ? 'charm' : 'weapon') : Math.random() < 0.4 ? 'weapon' : 'charm';
       let c = bases.filter((id) => GEAR[id].slot === sl && GEAR[id].tier <= t);
       if (!c.length) c = bases.filter((id) => GEAR[id].slot === sl);
       if (c.length) ids.push(make(c[randInt(0, c.length - 1)], t));

@@ -232,3 +232,12 @@ body:has(#battle.active) .sound.corner { display: none; }
 .gearrow .gicon { float: left; margin: 2px 8px 4px 0; }
 .loot-drop .gicon { border: 0; margin: 0; background-color: transparent; position: relative; z-index: 1; }
 .gear-chip .gicon { border: 0; margin: 0; background-color: transparent; }
+
+/* 裝備圖鑑 */
+.cdx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.cdx { text-align: center; font-size: 10px; line-height: 1.2; }
+.cdx .gicon { margin: 0 auto; display: block; }
+.cdx.off .gicon { filter: grayscale(1) brightness(0.35); }
+.cdx-dots { display: flex; justify-content: center; gap: 3px; margin: 3px 0; }
+.cdx-dots i { width: 8px; height: 8px; display: block; }
+.cdx small { display: block; color: var(--muted, #aaa); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

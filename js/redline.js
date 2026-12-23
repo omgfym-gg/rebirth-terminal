@@ -1494,8 +1494,13 @@ function hideBox() { $('.overlay').classList.remove('show'); }
 function tip(html) { $('.tip').innerHTML = html; }
 
 // ───── 裝備：神器和邪物，效果都是改變線的畫法 ─────
-// 每位神魔兩格（兵器、法寶）。神族只能用神器、魔族只能用邪物，專屬兵器只有本人能用。背包跟著靈魂走，存在手機裡。
+// 每位神魔四格（兵器 1、法寶 3）。神族只能用神器、魔族只能用邪物，專屬兵器只有本人能用。背包跟著靈魂走，存在手機裡。
 const SLOT = { weapon: '兵器', charm: '法寶' };
+// 身上的欄位：兵器 1 格、法寶 3 格（舊存檔的 charm 就是法寶一）
+const EQ = ['weapon', 'charm', 'charm2', 'charm3'];
+const EQ_NAME = { weapon: '兵器', charm: '法寶一', charm2: '法寶二', charm3: '法寶三' };
+const slotType = (sl) => (sl === 'weapon' ? 'weapon' : 'charm');
+const BAG_MAX = 30;
 const SIDE = Object.fromEntries(ALL_IDS.map((id) => [id, HEROES[id].faith]));
 const GEAR = {
   ex_guangong: { n: '青龍偃月刀', kind: '神器', slot: 'weapon', own: 'guangong', icon: '青', color: '#40d070', from: '三國演義',
@@ -1669,7 +1674,9 @@ function regItem(uid, r) {
   const aff = r.a.map(([k, v]) => `<br><span class="aff">◆ ${AFX[k].t(AFX[k].pct ? Math.round(v * 100) : v)}</span>`).join('');
   return (GEAR[uid] = { ...B, base: r.b, tier: r.t, color: TIER[r.t].c, rank: TIER[r.t].n, n: lead + B.n, st, aff: r.a, d: B.d + aff });
 }
-const gstat = (h, k) => (h ? gearOf(h).reduce((a, id) => a + ((GEAR[id].st || {})[k] || 0), 0) : 0);
+// 好幾件疊起來的總上限，免得法寶三格全疊同一種
+const STAT_CAP = { crit: 0.5, burn: 0.6, leech: 0.35, ink: 1, wide: 0.8, elite: 1, killInk: 0.6 };
+const gstat = (h, k) => { const v = h ? gearOf(h).reduce((a, id) => a + ((GEAR[id].st || {})[k] || 0), 0) : 0; return STAT_CAP[k] ? Math.min(STAT_CAP[k], v) : v; };
 // anyKind：這一世為人，神器、邪物都能用（專屬兵器還是只有本人能用）
 const canUse = (heroId, id, anyKind) => { const it = GEAR[id]; return it.own ? it.own === heroId : anyKind || it.kind === (SIDE[heroId] === '神' ? '神器' : '邪物'); };
 const hitR = () => HIT_R * (wears(hero(), 'ruyi') ? 1.5 : 1) * (skill().wide ? 1.5 : 1) * (1 + gstat(hero(), 'wide'));
@@ -2008,33 +2015,36 @@ function putOn(store, h, sl, id) {
 function gearBox(store, done, doneText = '繼續', fixed = []) {
   const kindText = (hid) => store.anyKind && store.anyKind(hid) ? '這一世為人・神器邪物都能用' : `${SIDE[hid]}族・只能用${SIDE[hid] === '神' ? '神器' : '邪物'}`;
   const rows = store.heroes.map((hid) => `<div class="gear-hero"><b style="color:${HEROES[hid].color}">${HEROES[hid].name}</b>（${kindText(hid)}）
-    ${Object.keys(SLOT).map((sl) => { const id = (store.eq[hid] || {})[sl], it = GEAR[id];
-      return `<button class="btn opt gslot gearrow" data-h="${hid}" data-s="${sl}">${it ? gicon(id, 40) : ''}${SLOT[sl]}：${it ? `<span class="worn">✔ 已穿上</span> <b style="color:${it.color}">${it.n}</b><br>${it.d}` : '<span class="unworn">空的，點一下裝上</span>'}</button>`; }).join('')}</div>`).join('');
+    ${EQ.map((sl) => { const id = (store.eq[hid] || {})[sl], it = GEAR[id];
+      return `<button class="btn opt gslot gearrow" data-h="${hid}" data-s="${sl}">${it ? gicon(id, 40) : ''}${EQ_NAME[sl]}：${it ? `<span class="worn">✔ 已穿上</span> <b style="color:${it.color}">${it.n}</b><br>${it.d}` : '<span class="unworn">空的，點一下裝上</span>'}</button>`; }).join('')}</div>`).join('');
   const fix = fixed.map((f) => `<div class="gear-hero"><b style="color:${HEROES[f.id].color}">${HEROES[f.id].name}</b><span class="muted">（${f.tag || ''}・穿著原本的裝備，不能換）</span>
     ${f.gear.length ? f.gear.filter((id) => GEAR[id]).map((id) => `<p><b style="color:${GEAR[id].color}">${GEAR[id].n}</b>：${GEAR[id].d}</p>`).join('') : '<p class="muted">沒有裝備。</p>'}</div>`).join('');
   const junk = gearJunk(store);
-  showBox(`<h2>裝備</h2>${flashNote(store)}<p class="muted">每人兩格：兵器加強出招，法寶護身（護盾、回血等），可以同時穿。背包 ${store.bag.length} 件。${store.note || ''}點欄位換裝。</p>${rows}${fix}
+  showBox(`<h2>裝備</h2>${flashNote(store)}<p class="muted">每人四格：兵器 1 格加強出招，法寶 3 格護身（護盾、回血等），效果疊在一起。背包 ${store.bag.length}/${BAG_MAX}。${store.note || ''}點欄位換裝。</p>${rows}${fix}
+    ${store.codex ? `<button class="btn wide gcodex" style="margin-top:10px">${codexLabel(store.codex)}</button>` : ''}
     ${store.craft ? `<button class="btn wide gcraft" style="margin-top:10px">打造：拆解、重洗詞綴、升階（魂晶 ${store.craft.mats()}）</button>` : ''}
     ${store.toss && junk.length ? `<button class="btn wide gjunk" style="margin-top:10px">${store.craft ? `拆掉沒穿的白・綠裝（${junk.length} 件，魂晶 +${junk.reduce((a, id) => a + SALVAGE[GEAR[id].tier], 0)}）` : `丟掉沒穿的白・綠裝（${junk.length} 件）`}</button>` : ''}
     <button class="btn primary wide gdone" style="margin-top:10px">${doneText}</button>`);
   const jb = $('.box .gjunk');
   if (jb) jb.onclick = () => { for (const id of junk) { if (store.craft) store.craft.add(SALVAGE[GEAR[id].tier]); store.toss(id); } store.save(); gearBox(store, done, doneText, fixed); };
+  const xb = $('.box .gcodex');
+  if (xb) xb.onclick = () => codexBox(store.codex, () => gearBox(store, done, doneText, fixed));
   const cb = $('.box .gcraft');
   if (cb) cb.onclick = () => craftBox(store, () => gearBox(store, done, doneText, fixed));
   document.querySelectorAll('.box .gslot').forEach((b) => b.onclick = () => gearPickFor(store, b.dataset.h, b.dataset.s, () => gearBox(store, done, doneText, fixed)));
   $('.box .gdone').onclick = () => { store.save(); done(); };
 }
 function gearPickFor(store, hid, sl, back) {
-  const list = store.bag.filter((id) => GEAR[id] && GEAR[id].slot === sl && canUse(hid, id, store.anyKind && store.anyKind(hid))).sort((a, b) => GEAR[b].tier - GEAR[a].tier);
-  const holder = (id) => store.heroes.find((o) => (store.eq[o] || {})[sl] === id && o !== hid);
-  showBox(`<h2>${HEROES[hid].name}・${SLOT[sl]}</h2>
+  const list = store.bag.filter((id) => GEAR[id] && GEAR[id].slot === slotType(sl) && canUse(hid, id, store.anyKind && store.anyKind(hid))).sort((a, b) => GEAR[b].tier - GEAR[a].tier);
+  const holder = (id) => { const o = wornBy(store, id); if (!o) return null; return o === hid && (store.eq[hid] || {})[sl] === id ? null : o; };
+  showBox(`<h2>${HEROES[hid].name}・${EQ_NAME[sl]}</h2>
     ${list.length ? list.map((id) => { const it = GEAR[id], o = holder(id);
-      return `<button class="btn opt gpick gearrow" data-id="${id}" style="border-color:${it.color}">${gicon(id, 40)}<b style="color:${it.color}">${it.n}</b>（${it.rank}・${it.kind}${it.from ? '・' + it.from : ''}）<br>${(store.eq[hid] || {})[sl] === id ? '<span class="worn">✔ 正穿在身上</span>' : o ? `<span class="unworn">在${HEROES[o].name}身上，點了會換過來</span>` : '<span class="unworn">背包裡・沒人穿</span>'}<br>${it.d}</button>`; }).join('') : '<p class="muted">倉庫裡沒有這一格能用的裝備。</p>'}
+      return `<button class="btn opt gpick gearrow" data-id="${id}" style="border-color:${it.color}">${gicon(id, 40)}<b style="color:${it.color}">${it.n}</b>（${it.rank}・${it.kind}${it.from ? '・' + it.from : ''}）<br>${(store.eq[hid] || {})[sl] === id ? '<span class="worn">✔ 正穿在身上</span>' : o ? `<span class="unworn">${o === hid ? '穿在自己別的格子，點了會移過來' : `在${HEROES[o].name}身上，點了會換過來`}</span>` : '<span class="unworn">背包裡・沒人穿</span>'}<br>${it.d}</button>`; }).join('') : '<p class="muted">倉庫裡沒有這一格能用的裝備。</p>'}
     <button class="btn opt gpick" data-id="">卸下</button><button class="btn wide gback" style="margin-top:8px">返回</button>`);
   document.querySelectorAll('.box .gpick').forEach((b) => b.onclick = () => {
     const id = b.dataset.id;
     if (id) putOn(store, hid, sl, id);
-    else { store.eq[hid] = store.eq[hid] || {}; store.eq[hid][sl] = null; store.save(); store.flash = `${HEROES[hid].name}的${SLOT[sl]}卸下了`; }
+    else { store.eq[hid] = store.eq[hid] || {}; store.eq[hid][sl] = null; store.save(); store.flash = `${HEROES[hid].name}的${EQ_NAME[sl]}卸下了`; }
     back();
   });
   $('.box .gback').onclick = back;
@@ -2053,15 +2063,45 @@ function gearOffer(store, ids, title, next, nextText = '繼續') {
 // 拿到的裝備先進背包，玩家自己點要給誰裝上（或先收著）
 function gearGive(store, id, back) {
   const it = GEAR[id], sl = it.slot, can = store.heroes.filter((h) => canUse(h, id, store.anyKind && store.anyKind(h)));
+  // 每位能用的人：有空格就放空格，沒有就列出每一格讓你選要換下哪一件
+  const opts = can.flatMap((h) => { const e = store.eq[h] || {}, sls = EQ.filter((x) => slotType(x) === sl), free = sls.find((x) => !GEAR[e[x]]); return free ? [[h, free]] : sls.map((x) => [h, x]); });
   showBox(`<h2>${gicon(id, 40)} ${SLOT[sl]}：<b style="color:${it.color}">${it.n}</b></h2><p class="muted">已放進背包。要給誰裝上？</p>
-    ${can.map((h) => { const cur = GEAR[(store.eq[h] || {})[sl]];
-      return `<button class="btn opt ggive" data-h="${h}"><b style="color:${HEROES[h].color}">${HEROES[h].name}</b>・${cur ? `換下<b style="color:${cur.color}">${cur.n}</b>` : '這格空著'}</button>`; }).join('') || '<p class="muted">這一隊沒有人能用，先收在背包。</p>'}
+    ${opts.map(([h, x]) => { const cur = GEAR[(store.eq[h] || {})[x]];
+      return `<button class="btn opt ggive" data-h="${h}" data-s="${x}"><b style="color:${HEROES[h].color}">${HEROES[h].name}</b>・${EQ_NAME[x]}・${cur ? `換下<b style="color:${cur.color}">${cur.n}</b>` : '這格空著'}</button>`; }).join('') || '<p class="muted">這一隊沒有人能用，先收在背包。</p>'}
     <button class="btn wide ggive" data-h="" style="margin-top:8px">先放背包</button>`);
   document.querySelectorAll('.box .ggive').forEach((b) => b.onclick = () => {
     const h = b.dataset.h;
-    if (h) putOn(store, h, sl, id);
+    if (h) putOn(store, h, b.dataset.s, id);
     back();
   });
+}
+// ───── 裝備圖鑑 ─────
+// 每種裝備第一次拿到藍、紫、橘各點亮一格（原型等級比較高的只算它掉得出來的顏色，專屬兵器只有橘）。
+// 每點亮 10 格，全隊傷害、墨水永久 +1%（最多 +13%，轉生也留著）。codex 是存檔裡的 { '原型:等級': 1 }
+const CODEX_T = [2, 3, 4];
+function codexCells() {
+  const out = [];
+  for (const [b, it] of Object.entries(GEAR)) if (!it.base) for (const t of CODEX_T) if (it.own ? t === 4 : t >= it.tier) out.push(b + ':' + t);
+  return out;
+}
+function codexLight(codex, id) {
+  const it = GEAR[id]; if (!it || it.tier < 2) return false;
+  const k = baseOf(id) + ':' + it.tier; if (codex[k]) return false;
+  codex[k] = 1; return true;
+}
+const codexLit = (codex) => codexCells().filter((k) => codex[k]).length;
+const codexBonus = (codex) => Math.floor(codexLit(codex) / 10) / 100;
+const codexLabel = (codex) => { const n = codexLit(codex); return `裝備圖鑑 ${n}/${codexCells().length}・全隊傷害、墨水 +${Math.round(codexBonus(codex) * 100)}%（再 ${10 - n % 10} 格 +1%）`; };
+function codexBox(codex, back) {
+  const groups = [['神器・兵器', (it) => it.kind === '神器' && it.slot === 'weapon' && !it.own], ['神器・法寶', (it) => it.kind === '神器' && it.slot === 'charm'],
+    ['邪物・兵器', (it) => it.kind === '邪物' && it.slot === 'weapon' && !it.own], ['邪物・法寶', (it) => it.kind === '邪物' && it.slot === 'charm'], ['專屬兵器', (it) => it.own]];
+  const cell = (b) => { const it = GEAR[b], ts = CODEX_T.filter((t) => (it.own ? t === 4 : t >= it.tier)), any = ts.some((t) => codex[b + ':' + t]);
+    return `<div class="cdx${any ? '' : ' off'}" title="${it.n}">${gicon(b, 36)}<div class="cdx-dots">${ts.map((t) => `<i style="background:${codex[b + ':' + t] ? TIER[t].c : '#333'}"></i>`).join('')}</div><small>${any ? it.n : '？？？'}</small></div>`; };
+  showBox(`<h2>裝備圖鑑</h2><p class="muted">每種裝備第一次拿到<b style="color:${TIER[2].c}">藍</b>、<b style="color:${TIER[3].c}">紫</b>、<b style="color:${TIER[4].c}">橘</b>各點亮一格（升階得到的也算）。每 10 格全隊傷害、墨水永久 +1%，轉生也留著。</p>
+    <p><b>${codexLabel(codex)}</b></p>
+    ${groups.map(([n, f]) => `<h3>${n}</h3><div class="cdx-grid">${Object.keys(GEAR).filter((b) => !GEAR[b].base && f(GEAR[b])).sort((a, b) => GEAR[a].tier - GEAR[b].tier).map(cell).join('')}</div>`).join('')}
+    <button class="btn primary wide cdback" style="margin-top:10px">返回</button>`);
+  $('.box .cdback').onclick = back;
 }
 // ───── 打造 ─────
 // 拆解：裝備拆成魂晶（白 1、綠 2、藍 4、紫 8、橘 16）。重洗：同一件、同等級，詞綴全部重抽。升階：等級 +1，多一條詞綴
@@ -2095,7 +2135,7 @@ function craftItem(store, id, back, note = '') {
     <button class="btn primary wide cback" style="margin-top:8px">返回</button>`);
   const redo = (rec, msg) => { C.set(id, rec); regItem(id, rec); store.save(); sfx(rec.t >= 3 ? 'rare' : 'drop'); craftItem(store, id, back, msg); };
   const rr = $('.box .crr'); if (rr) rr.onclick = () => { C.add(-rc); redo(rerollRec(r), '詞綴重洗了'); };
-  const up = $('.box .cup'); if (up) up.onclick = () => { C.add(-uc); redo(upgradeRec(r), `升階成${TIER[r.t + 1].n}！`); };
+  const up = $('.box .cup'); if (up) up.onclick = () => { C.add(-uc); const nr = upgradeRec(r); C.set(id, nr); regItem(id, nr); const lit = store.codex && codexLight(store.codex, id); redo(nr, `升階成${TIER[nr.t].n}！${lit ? '圖鑑點亮一格！' : ''}`); };
   $('.box .csal').onclick = () => {
     for (const h in store.eq) for (const sl in store.eq[h] || {}) if (store.eq[h][sl] === id) store.eq[h][sl] = null;
     C.add(SALVAGE[it.tier]); store.toss(id); store.save(); sfx('drop'); back();
@@ -2110,15 +2150,30 @@ function gearJunk(store) {
 // 刷寶的掉落：全部自動收進背包。地上一排掉出來，紫裝、橘裝有光柱和專屬音效；點一件可以直接給人穿
 function gearLoot(store, ids, title, next, fresh = true) {
   if (!ids.length) return next();
-  if (fresh) for (const id of ids) if (!store.bag.includes(id)) store.bag.push(id);
-  if (fresh) store.save();
+  let extra = '';
+  if (fresh) {
+    for (const id of ids) if (!store.bag.includes(id)) store.bag.push(id);
+    const lit = store.codex ? ids.filter((id) => codexLight(store.codex, id)) : [];
+    if (lit.length) extra += `<p class="loot-legend">圖鑑點亮 ${lit.length} 格！${codexLabel(store.codex)}</p>`;
+    // 背包超過 30 件：自動拆掉沒穿的白、綠、藍裝（最差的先拆），紫、橘不會自動拆
+    if (store.bag.length > BAG_MAX && store.toss) {
+      const worn = new Set(Object.values(store.eq).flatMap((e) => Object.values(e || {})));
+      const junk = store.bag.filter((id) => GEAR[id] && GEAR[id].base && GEAR[id].tier <= 2 && !worn.has(id) && !ids.includes(id)).sort((a, b) => GEAR[a].tier - GEAR[b].tier);
+      let n = 0, m = 0;
+      while (store.bag.length > BAG_MAX && junk.length) { const id = junk.shift(); m += SALVAGE[GEAR[id].tier]; if (store.craft) store.craft.add(SALVAGE[GEAR[id].tier]); store.toss(id); n++; }
+      if (n) extra += `<p class="muted">背包滿了（${BAG_MAX} 格），自動拆掉 ${n} 件沒穿的舊裝${store.craft ? `，魂晶 +${m}` : ''}。</p>`;
+      if (store.bag.length > BAG_MAX) extra += `<p class="loot-legend">背包超過 ${BAG_MAX} 格了：紫、橘裝不會自動拆，去「整理裝備 → 打造」拆掉用不到的吧。</p>`;
+    }
+    store.save();
+    store.lootNote = extra;
+  } else extra = store.lootNote || '';
   const worn = (id) => store.heroes.find((h) => Object.values(store.eq[h] || {}).includes(id));
   const forWho = (it) => it.own ? HEROES[it.own].name + '專屬' : it.kind === '神器' ? '神族能用' : '魔族能用';
   const best = Math.max(...ids.map((id) => GEAR[id].tier));
   showBox(`<h2>${title}</h2>${flashNote(store)}
     <div class="loot-ground${fresh ? '' : ' still'}">${ids.map((id, i) => { const it = GEAR[id]; return `<div class="loot-drop t${it.tier}" style="--c:${it.color};--d:${i * 0.28}s"><i></i>${gicon(id, 34)}</div>`; }).join('')}</div>
-    ${best >= 4 ? '<p class="loot-legend">傳說掉落！</p>' : ''}
-    <p class="muted">全部收進背包了（背包 ${store.bag.length} 件，裝備永久保留）。點一件直接給人裝上。</p>
+    ${best >= 4 ? '<p class="loot-legend">傳說掉落！</p>' : ''}${extra}
+    <p class="muted">全部收進背包了（背包 ${store.bag.length}/${BAG_MAX}，裝備永久保留）。點一件直接給人裝上。</p>
     ${ids.map((id) => { const it = GEAR[id], o = worn(id); return `<button class="btn opt lget gearrow" data-id="${id}" style="border-color:${it.color}">${gicon(id, 40)}【${SLOT[it.slot]}】<b style="color:${it.color}">${it.n}</b>（${it.rank}・${forWho(it)}）<br>${o ? `<span class="worn">✔ 已穿上・${HEROES[o].name}</span>` : '<span class="unworn">背包裡・點一下給人穿</span>'}<br>${it.d}</button>`; }).join('')}
     <button class="btn wide lbox" style="margin-top:8px">整理裝備</button><button class="btn primary wide lgo" style="margin-top:8px">繼續</button>`);
   const again = () => gearLoot(store, ids, title, next, false);
@@ -3130,12 +3185,12 @@ function renderHelp() {
   <p><b>靈魂</b>：神魔倒下會變成發藍光的靈魂，頭上寫還剩幾輪。其他隊友的線穿過靈魂（畫圈圈住也算），出招就救回來、回一半生命；倒數完沒人救就魂散，這一層不能再上場。會搶魂的敵人會去把靈魂抓走封印（靈魂下面會寫「有怪要來搶！」），2 輪內打倒他就放出來，沒打倒他會帶著靈魂逃走，那位神魔這一世都不能再上場。</p>
   <p><b>因果債</b>：斬殺、吞掉這類直接把敵人帶走的招，每帶走一個欠 1 點債。債太多，追債人會找上門。</p>
   <p><b>精英、魔王</b>的特性寫在每層開場，也可以點他們看。典獄長每次行動都先甩出的鎖鏈會剪斷直線和自由線，畫圈不受影響。</p>
-  <p><b>裝備</b>：每位神魔有兵器、法寶兩格。神族只能用神器，魔族只能用邪物，專屬兵器只有本人能用。精英層打完可以從三件裡選一件，魔王層有機會掉專屬兵器（試玩版第 1 層也會掉一件）。裝備會改變線的畫法，名字上面的小方塊就是身上的裝備。</p>
+  <p><b>裝備</b>：每位神魔有兵器 1 格、法寶 3 格。每種裝備第一次拿到藍、紫、橘會點亮裝備圖鑑，每 10 格全隊傷害、墨水永久 +1%。神族只能用神器，魔族只能用邪物，專屬兵器只有本人能用。精英層打完可以從三件裡選一件，魔王層有機會掉專屬兵器（試玩版第 1 層也會掉一件）。裝備會改變線的畫法，名字上面的小方塊就是身上的裝備。</p>
   ${Object.values(GEAR).filter((it) => !it.base).sort((a, b) => b.tier - a.tier).map((it) => `<p><b style="color:${it.color}">${it.n}</b>（${it.rank}・${it.kind}・${SLOT[it.slot]}${it.own ? `・${HEROES[it.own].name}專屬` : ''}）：${it.d}</p>`).join('')}`;
 }
 window.__s = () => ({ run, heroes, foes, hits, path, chains, who, skillIdx, busy });
 // 測試用：直接觸發倒下、敵人行動、出招
 window.__rl = { fall, setIntent, enemyTurn, newRound, go, apply, freeSouls, soulHits, winFloor, setPath: (pts) => { path = pts; }, foes: () => foes };
 requestAnimationFrame(render);
-return { rollItem, regItem, baseOf, gearLoot, TIER, HEROES, GROWTH, SKILL_LV, TALENT_LV, PICK_LV, FOES, AFFIX, withAffixes, GEAR, SLOT, SIDE, ALL_IDS, start, stop, canUse, gearBox, gearOffer, showBox, hideBox, artImg: (id, h) => artImg(id, h) };
+return { rollItem, regItem, baseOf, gearLoot, codexLight, codexBonus, EQ, TIER, HEROES, GROWTH, SKILL_LV, TALENT_LV, PICK_LV, FOES, AFFIX, withAffixes, GEAR, SLOT, SIDE, ALL_IDS, start, stop, canUse, gearBox, gearOffer, showBox, hideBox, artImg: (id, h) => artImg(id, h) };
 })();
