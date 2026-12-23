@@ -224,3 +224,10 @@ body:has(#battle.active) .sound.corner { display: none; }
 .worn { color: #7fe07f; font-weight: bold; }
 .unworn { color: var(--muted); font-size: 13px; }
 .worn-flash { background: #1e3a22; border: 2px solid #7fe07f; color: #b8f5b8; padding: 6px 10px; font-weight: bold; }
+
+/* 裝備圖示 */
+.gicon { display: inline-block; vertical-align: middle; background-repeat: no-repeat; image-rendering: pixelated; border: 2px solid; background-color: #0b0910; margin-right: 6px; flex: none; }
+.gtext { display: inline-block; min-width: 28px; text-align: center; margin-right: 6px; }
+.gearrow .gicon { float: left; margin: 2px 8px 4px 0; }
+.loot-drop .gicon { border: 0; margin: 0; background-color: transparent; position: relative; z-index: 1; }
+.gear-chip .gicon { border: 0; margin: 0; background-color: transparent; }

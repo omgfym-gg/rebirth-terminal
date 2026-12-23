@@ -1932,6 +1932,17 @@ function gearDrawZones(now) {
     g.globalAlpha = 1 - k; g.strokeStyle = '#ff5c8d'; g.lineWidth = 5; g.beginPath(); g.moveTo(e.a.x, e.a.y); g.lineTo(e.b.x, e.b.y); g.stroke(); g.globalAlpha = 1;
   }
 }
+// 裝備圖示：assets/gear/icons.png，每格 48px、一列 8 格（tools/gear_icons.py 從 Gemini 畫的圖切出來）
+const ICON_IX = {"peachwood":0,"coinsword":1,"bronze":2,"zhaoyao":3,"ruyi":4,"kusanagi":5,"vajra":6,"yata":7,"qiankun":8,"mjolnir":9,"gungnir":10,"xuanyuan":11,"pingan":12,"incense":13,"jadepei":14,"bell":15,"peach":16,"goldbell":17,"aegis":18,"hagoromo":19,"nuwa":20,"boneknife":21,"coffinnail":22,"soulscythe":23,"lantern":24,"tsuchigumo":25,"kitsunebi":26,"muramasa":27,"tyrfing":28,"chiyou":29,"blackcat":30,"paperman":31,"skullbeads":32,"wara":33,"monkeypaw":34,"faust":35,"dracula":36,"pandora":37,"gloryhand":38,"solomon":39,"ex_guangong":40,"ex_yuelao":41,"ex_yukionna":42,"ex_brigid":43,"ex_tudigong":44,"ex_hermes":45,"ex_dagda":46,"ex_hanako":47,"ex_anubis":48,"ex_hachi":49,"ex_medusa":50,"ex_horusshadow":51,"ex_redgirl":52,"ex_wukong":53,"ex_houyi":54,"ex_mazu":55,"ex_yama":56,"ex_kuchisake":57};
+const ICON_SRC = 'assets/gear/icons.png?v=1';
+const iconImg = Object.assign(new Image(), { src: (window.EMBED && EMBED['assets/gear/icons.png']) || ICON_SRC });
+// HTML 用：px 是顯示大小；沒有圖的（不認得的原型）退回原本的字
+function gicon(id, px = 32) {
+  const it = GEAR[id], i = ICON_IX[baseOf(id)];
+  if (i == null) return `<b class="gtext" style="color:${it.color}">${it.icon}</b>`;
+  const k = px / 48;
+  return `<span class="gicon" style="width:${px}px;height:${px}px;background-image:url('${iconImg.src}');background-size:${384 * k}px auto;background-position:-${(i % 8) * 48 * k}px -${Math.floor(i / 8) * 48 * k}px;border-color:${it.color}"></span>`;
+}
 // 名字上面的小方塊：身上的裝備
 function gearIcons(u, top) {
   const ids = gearOf(u);
@@ -1939,7 +1950,9 @@ function gearIcons(u, top) {
     const it = GEAR[id], x = u.x - ids.length * 11 + i * 22, y = top - 46;
     g.fillStyle = '#000'; g.fillRect(x, y, 20, 20);
     g.strokeStyle = it.color; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, 18, 18);
-    g.fillStyle = it.color; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillText(it.icon, x + 10, y + 15);
+    const ix = ICON_IX[baseOf(id)];
+    if (ix != null && iconImg.complete && iconImg.naturalWidth) { g.imageSmoothingEnabled = false; g.drawImage(iconImg, (ix % 8) * 48, Math.floor(ix / 8) * 48, 48, 48, x + 1, y + 1, 18, 18); }
+    else { g.fillStyle = it.color; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillText(it.icon, x + 10, y + 15); }
   });
 }
 // 下方「輪到誰」旁邊列出裝備，點一下看效果
@@ -1947,7 +1960,7 @@ function gearWho(h) {
   const ids = gearOf(h); if (!ids.length) return;
   ids.forEach((id) => {
     const it = GEAR[id], b = document.createElement('button');
-    b.className = 'btn gear-chip'; b.style.borderColor = it.color; b.innerHTML = `<span style="color:${it.color}">${it.icon}</span>`;
+    b.className = 'btn gear-chip'; b.style.borderColor = it.color; b.innerHTML = gicon(id, 28);
     b.onclick = () => tip(`<b style="color:${it.color}">${it.n}</b>（${it.rank}）：${it.d}`);
     $('.who').appendChild(b);
   });
@@ -1971,7 +1984,7 @@ function gearBox(store, done, doneText = '繼續', fixed = []) {
   const kindText = (hid) => store.anyKind && store.anyKind(hid) ? '這一世為人・神器邪物都能用' : `${SIDE[hid]}族・只能用${SIDE[hid] === '神' ? '神器' : '邪物'}`;
   const rows = store.heroes.map((hid) => `<div class="gear-hero"><b style="color:${HEROES[hid].color}">${HEROES[hid].name}</b>（${kindText(hid)}）
     ${Object.keys(SLOT).map((sl) => { const id = (store.eq[hid] || {})[sl], it = GEAR[id];
-      return `<button class="btn opt gslot" data-h="${hid}" data-s="${sl}">${SLOT[sl]}：${it ? `<span class="worn">✔ 已穿上</span> <b style="color:${it.color}">${it.n}</b><br>${it.d}` : '<span class="unworn">空的，點一下裝上</span>'}</button>`; }).join('')}</div>`).join('');
+      return `<button class="btn opt gslot gearrow" data-h="${hid}" data-s="${sl}">${it ? gicon(id, 40) : ''}${SLOT[sl]}：${it ? `<span class="worn">✔ 已穿上</span> <b style="color:${it.color}">${it.n}</b><br>${it.d}` : '<span class="unworn">空的，點一下裝上</span>'}</button>`; }).join('')}</div>`).join('');
   const fix = fixed.map((f) => `<div class="gear-hero"><b style="color:${HEROES[f.id].color}">${HEROES[f.id].name}</b><span class="muted">（${f.tag || ''}・穿著原本的裝備，不能換）</span>
     ${f.gear.length ? f.gear.filter((id) => GEAR[id]).map((id) => `<p><b style="color:${GEAR[id].color}">${GEAR[id].n}</b>：${GEAR[id].d}</p>`).join('') : '<p class="muted">沒有裝備。</p>'}</div>`).join('');
   const junk = gearJunk(store);
@@ -1991,7 +2004,7 @@ function gearPickFor(store, hid, sl, back) {
   const holder = (id) => store.heroes.find((o) => (store.eq[o] || {})[sl] === id && o !== hid);
   showBox(`<h2>${HEROES[hid].name}・${SLOT[sl]}</h2>
     ${list.length ? list.map((id) => { const it = GEAR[id], o = holder(id);
-      return `<button class="btn opt gpick" data-id="${id}" style="border-color:${it.color}"><b style="color:${it.color}">${it.n}</b>（${it.rank}・${it.kind}${it.from ? '・' + it.from : ''}）<br>${(store.eq[hid] || {})[sl] === id ? '<span class="worn">✔ 正穿在身上</span>' : o ? `<span class="unworn">在${HEROES[o].name}身上，點了會換過來</span>` : '<span class="unworn">背包裡・沒人穿</span>'}<br>${it.d}</button>`; }).join('') : '<p class="muted">倉庫裡沒有這一格能用的裝備。</p>'}
+      return `<button class="btn opt gpick gearrow" data-id="${id}" style="border-color:${it.color}">${gicon(id, 40)}<b style="color:${it.color}">${it.n}</b>（${it.rank}・${it.kind}${it.from ? '・' + it.from : ''}）<br>${(store.eq[hid] || {})[sl] === id ? '<span class="worn">✔ 正穿在身上</span>' : o ? `<span class="unworn">在${HEROES[o].name}身上，點了會換過來</span>` : '<span class="unworn">背包裡・沒人穿</span>'}<br>${it.d}</button>`; }).join('') : '<p class="muted">倉庫裡沒有這一格能用的裝備。</p>'}
     <button class="btn opt gpick" data-id="">卸下</button><button class="btn wide gback" style="margin-top:8px">返回</button>`);
   document.querySelectorAll('.box .gpick').forEach((b) => b.onclick = () => {
     const id = b.dataset.id;
@@ -2015,7 +2028,7 @@ function gearOffer(store, ids, title, next, nextText = '繼續') {
 // 拿到的裝備先進背包，玩家自己點要給誰裝上（或先收著）
 function gearGive(store, id, back) {
   const it = GEAR[id], sl = it.slot, can = store.heroes.filter((h) => canUse(h, id, store.anyKind && store.anyKind(h)));
-  showBox(`<h2>${SLOT[sl]}：<b style="color:${it.color}">${it.n}</b></h2><p class="muted">已放進背包。要給誰裝上？</p>
+  showBox(`<h2>${gicon(id, 40)} ${SLOT[sl]}：<b style="color:${it.color}">${it.n}</b></h2><p class="muted">已放進背包。要給誰裝上？</p>
     ${can.map((h) => { const cur = GEAR[(store.eq[h] || {})[sl]];
       return `<button class="btn opt ggive" data-h="${h}"><b style="color:${HEROES[h].color}">${HEROES[h].name}</b>・${cur ? `換下<b style="color:${cur.color}">${cur.n}</b>` : '這格空著'}</button>`; }).join('') || '<p class="muted">這一隊沒有人能用，先收在背包。</p>'}
     <button class="btn wide ggive" data-h="" style="margin-top:8px">先放背包</button>`);
@@ -2040,7 +2053,7 @@ function craftBox(store, back) {
   const C = store.craft, list = store.bag.filter((id) => GEAR[id]).sort((a, b) => GEAR[b].tier - GEAR[a].tier);
   showBox(`<h2>打造</h2><p>魂晶：<b class="mats">${C.mats()}</b></p>
     <p class="muted">點一件裝備：拆成魂晶、重洗詞綴（同等級全部重抽），或升階（多一條詞綴）。</p>
-    ${list.map((id) => { const it = GEAR[id], o = wornBy(store, id); return `<button class="btn opt cpick" data-id="${id}" style="border-color:${it.color}"><b style="color:${it.color}">${it.n}</b>（${it.rank}・${SLOT[it.slot]}）<br>${wornTag(store, id)}</button>`; }).join('') || '<p class="muted">背包是空的。</p>'}
+    ${list.map((id) => { const it = GEAR[id], o = wornBy(store, id); return `<button class="btn opt cpick gearrow" data-id="${id}" style="border-color:${it.color}">${gicon(id, 40)}<b style="color:${it.color}">${it.n}</b>（${it.rank}・${SLOT[it.slot]}）<br>${wornTag(store, id)}</button>`; }).join('') || '<p class="muted">背包是空的。</p>'}
     <button class="btn primary wide cback" style="margin-top:8px">返回</button>`);
   document.querySelectorAll('.box .cpick').forEach((b) => b.onclick = () => craftItem(store, b.dataset.id, () => craftBox(store, back)));
   $('.box .cback').onclick = back;
@@ -2049,7 +2062,7 @@ function craftItem(store, id, back, note = '') {
   const C = store.craft, it = GEAR[id], r = C.rec(id), o = wornBy(store, id), m = C.mats();
   const rc = REROLL[it.tier], uc = it.tier < 4 ? UPGRADE[it.tier] : 0;
   const btn = (cls, label, cost, ok) => `<button class="btn wide ${cls}" style="margin-top:8px"${ok ? '' : ' disabled'}>${label}${cost ? `（魂晶 −${cost}）` : ''}</button>`;
-  showBox(`<h2 style="color:${it.color}">${it.n}</h2><p class="muted">${it.rank}・${SLOT[it.slot]}・${it.kind}</p><p>${wornTag(store, id)}</p>
+  showBox(`<h2 style="color:${it.color}">${gicon(id, 48)} ${it.n}</h2><p class="muted">${it.rank}・${SLOT[it.slot]}・${it.kind}</p><p>${wornTag(store, id)}</p>
     <p>${it.d}</p>${note ? `<p class="loot-legend">${note}</p>` : ''}<p>魂晶：<b>${m}</b></p>
     ${r && rc ? btn('crr', '重洗詞綴', rc, m >= rc) : ''}
     ${r && uc ? btn('cup', `升階成${TIER[it.tier + 1].n}`, uc, m >= uc) : ''}
@@ -2078,10 +2091,10 @@ function gearLoot(store, ids, title, next, fresh = true) {
   const forWho = (it) => it.own ? HEROES[it.own].name + '專屬' : it.kind === '神器' ? '神族能用' : '魔族能用';
   const best = Math.max(...ids.map((id) => GEAR[id].tier));
   showBox(`<h2>${title}</h2>${flashNote(store)}
-    <div class="loot-ground${fresh ? '' : ' still'}">${ids.map((id, i) => { const it = GEAR[id]; return `<div class="loot-drop t${it.tier}" style="--c:${it.color};--d:${i * 0.28}s"><i></i><b>${it.icon}</b></div>`; }).join('')}</div>
+    <div class="loot-ground${fresh ? '' : ' still'}">${ids.map((id, i) => { const it = GEAR[id]; return `<div class="loot-drop t${it.tier}" style="--c:${it.color};--d:${i * 0.28}s"><i></i>${gicon(id, 34)}</div>`; }).join('')}</div>
     ${best >= 4 ? '<p class="loot-legend">傳說掉落！</p>' : ''}
     <p class="muted">全部收進背包了（背包 ${store.bag.length} 件，裝備永久保留）。點一件直接給人裝上。</p>
-    ${ids.map((id) => { const it = GEAR[id], o = worn(id); return `<button class="btn opt lget" data-id="${id}" style="border-color:${it.color}">【${SLOT[it.slot]}】<b style="color:${it.color}">${it.n}</b>（${it.rank}・${forWho(it)}）<br>${o ? `<span class="worn">✔ 已穿上・${HEROES[o].name}</span>` : '<span class="unworn">背包裡・點一下給人穿</span>'}<br>${it.d}</button>`; }).join('')}
+    ${ids.map((id) => { const it = GEAR[id], o = worn(id); return `<button class="btn opt lget gearrow" data-id="${id}" style="border-color:${it.color}">${gicon(id, 40)}【${SLOT[it.slot]}】<b style="color:${it.color}">${it.n}</b>（${it.rank}・${forWho(it)}）<br>${o ? `<span class="worn">✔ 已穿上・${HEROES[o].name}</span>` : '<span class="unworn">背包裡・點一下給人穿</span>'}<br>${it.d}</button>`; }).join('')}
     <button class="btn wide lbox" style="margin-top:8px">整理裝備</button><button class="btn primary wide lgo" style="margin-top:8px">繼續</button>`);
   const again = () => gearLoot(store, ids, title, next, false);
   document.querySelectorAll('.box .lget').forEach((b) => b.onclick = () => gearGive(store, b.dataset.id, again));
