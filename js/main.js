@@ -92,6 +92,8 @@ const Game = {
       lv: {},          // 神魔等級 { id: { lv, exp } }
       vault: [],       // 背包：拿到的裝備永久保留，轉生也帶著走
       items: {},       // 每一件裝備的實體 { uid: { b 原型, t 等級, lv, a 詞綴 } }
+      mats: 0,         // 魂晶：拆裝備得到，拿來重洗詞綴、升階
+      diffMax: 0,      // 解鎖到的塔深度（難度）：打穿第 10 層就開下一層
       eq: {},          // 誰身上穿什麼 { id: { weapon, charm } }
       regulars: { zhang: { act: 0, choices: [] }, kai: { act: 0, choices: [] } },
       life: null,
@@ -345,7 +347,7 @@ const Game = {
         root.append(el('h3', {}, '③ 隊友'));
         const opts = this.shadowOptions(pick.hero, FORMS[pick.form].side);
         if (opts.length > 2) {
-          root.append(el('p', { class: 'muted' }, `從前世裡挑兩位，當「前世之影」陪你上場（已選 ${pick.shadows.length}/2）。他們停在死前的等級、穿著死前的裝備。`));
+          root.append(el('p', { class: 'muted' }, `從前世裡挑兩位，當「前世之影」陪你上場（已選 ${pick.shadows.length}/2）。他們停在死前的等級，穿背包裡給他們的裝備。`));
           const box = el('div', { class: 'cards two' });
           opts.forEach((o, i) => {
             const on = pick.shadows.includes(i);
@@ -362,15 +364,24 @@ const Game = {
         root.append(el('p', { class: 'muted small-note' }, `出手順序：${p.map((m) => `${HEROES[m.id].name}（${m.tag}）`).join(' → ')}`));
       }
 
+      if (s.diffMax) {
+        if (pick.diff == null) pick.diff = s.diffMax;
+        root.append(el('h3', {}, '④ 塔的深度'));
+        root.append(el('p', { class: 'muted' }, '越深，敵人越強、詞綴越多，掉的裝備等級和數值也越好。打穿第 10 層會再開更深一層。'));
+        const dv = el('div', { class: 'cards two' });
+        for (let k = 0; k <= s.diffMax; k++) dv.append(el('button', { class: 'card' + (pick.diff === k ? ' selected' : ''), onclick: () => { pick.diff = k; render(); } },
+          el('b', {}, `深度 ${k + 1}`), el('small', { class: 'muted' }, k ? `敵人強 ${30 * k}%，好裝備更常掉${k >= 2 ? '，每層多掉 1 件' : ''}` : '一般')));
+        root.append(dv);
+      }
       const ready = pick.form && pick.hero && p.length === 3;
-      root.append(el('button', { class: 'btn primary wide', disabled: ready ? null : 'disabled', onclick: () => this.beginLife(pick.form, p) }, '轉生，出發爬塔'));
+      root.append(el('button', { class: 'btn primary wide', disabled: ready ? null : 'disabled', onclick: () => this.beginLife(pick.form, p, pick.diff || 0) }, '轉生，出發爬塔'));
       Tutorial.tip('rebirth');
     };
     render();
     this.show('rebirth');
   },
 
-  beginLife(form, party) {
+  beginLife(form, party, diff = 0) {
     if (typeof Snd !== 'undefined') Snd.sfx('rebirth');
     const s = this.save;
     const hero = party[0].id;
@@ -387,7 +398,7 @@ const Game = {
     const debtFloors = s.debt >= 10 ? [4, 7] : s.debt >= 5 ? [4] : [];
     if (debtFloors.length) lines.push(`你的因果債已經 ${s.debt} 點了。有人拿著帳本，在第 ${debtFloors.join('、')} 層等你。`);
     s.life = {
-      form, hero, party, floor: 0, kills: 0, hp: {}, maxHp: {}, sealed: [], debtFloors, dmgMul: nb.dmgMul || 1,
+      form, hero, party, diff, floor: 0, kills: 0, hp: {}, maxHp: {}, sealed: [], debtFloors, dmgMul: nb.dmgMul || 1,
       up: { dmg: s.perm.dmg, ink: 1 + 0.1 * s.perm.ink },
       bonusHp: s.boons.soulExtra ? 6 : 0, alive: true,
     };
@@ -425,7 +436,8 @@ const Game = {
     const some = (n) => Array.from({ length: n }, () => one(pool));
     // 人數：越深層越多，之後的每一世再多一隻（最多 6 隻）；詞綴：第 2 層起掛在一般敵人身上，越深越多
     const more = Math.min(2, this.lifeNo - 1), cap = (a) => a.slice(0, 6);
-    const tags = (a) => Redline.withAffixes(cap(a), f < 2 ? 0 : (f >= 8 ? 3 : f >= 5 ? 2 : 1) + Math.min(2, this.lifeNo - 1));
+    const d = this.save.life.diff || 0;
+    const tags = (a) => Redline.withAffixes(cap(a), (f < 2 && !d ? 0 : (f >= 8 ? 3 : f >= 5 ? 2 : 1)) + Math.min(2, this.lifeNo - 1) + d);
     if (kind === 'boss') return tags(f >= 10 ? [this.remnant(one(['wardenX', 'dullahan', 'wendigo'])), ...some(3 + more)] : [one(['judge', 'guhuoniao']), 'wisp', ...some(2 + more)]);
     if (kind === 'elite') return tags([one(f === 3 ? ['warden', 'lintoujie', 'tengu'] : ['warden', 'hunter', 'lintoujie', 'tengu', 'mothman']), ...some((f === 3 ? 2 : 3) + more)]);
     return tags(f === 1 ? ['zombie', 'wisp', 'jinmenken', ...some(more)] : some((f >= 7 ? 5 : 4) + more));
@@ -461,8 +473,8 @@ const Game = {
     Redline.start({
       floor: f,
       title: `第 ${f} 層${debtor ? '・追債人' : kind === 'boss' ? (f >= LIFE_FLOORS ? '・魔王' : '・樓層主管') : kind === 'elite' ? '・精英' : ''}`,
-      note: `<p class="muted">第 ${this.lifeNo} 世・一世共 ${LIFE_FLOORS} 層</p>${debtor ? `<p>你的因果債 ${s.debt} 點，追債人找上門了。打倒他，債 -5，還會掉一件裝備。</p>` : ''}`,
-      foes, scale: 1 + 0.13 * (f - 1) + 0.12 * (this.lifeNo - 1), up: L.up, debt: s.debt,
+      note: `<p class="muted">第 ${this.lifeNo} 世・一世共 ${LIFE_FLOORS} 層${L.diff ? `・塔的深度 ${L.diff + 1}` : ''}</p>${debtor ? `<p>你的因果債 ${s.debt} 點，追債人找上門了。打倒他，債 -5，還會掉一件裝備。</p>` : ''}`,
+      foes, scale: (1 + 0.13 * (f - 1) + 0.12 * (this.lifeNo - 1)) * (1 + 0.3 * (L.diff || 0)), up: L.up, debt: s.debt,
       party: this.battleParty(),
       gearButton: () => Redline.gearBox(this.gearStore(), () => this.fight(), '開始'),
       onEnd: (r) => this.afterFloor(f, r),
@@ -472,7 +484,8 @@ const Game = {
   gearStore() {
     const s = this.save, L = s.life;
     return { note: '裝備永久保留，轉生也帶著走。', bag: s.vault, eq: s.eq, heroes: L.party.map((m) => m.id), anyKind: (hid) => L.form === 'human' && hid === L.hero, save: () => this.persist(),
-      toss: (id) => { s.vault.splice(s.vault.indexOf(id), 1); delete s.items[id]; } };
+      toss: (id) => { s.vault.splice(s.vault.indexOf(id), 1); delete s.items[id]; },
+      craft: { mats: () => s.mats || 0, add: (n) => { s.mats = Math.max(0, (s.mats || 0) + n); }, rec: (id) => s.items[id], set: (id, r) => { s.items[id] = r; } } };
   },
 
   afterFloor(f, r) {
@@ -496,6 +509,8 @@ const Game = {
     L.res = Object.assign(L.res || {}, r.res);
     L.floor = f;
     const lines = [`第 ${f} 層　突破！（擊倒 ${r.kills}、經驗 ${r.exp}）`, ...karma];
+    // 打穿最深的那一層塔：開下一個深度（敵人更強、掉寶更好）
+    if (f >= LIFE_FLOORS && (L.diff || 0) >= (s.diffMax || 0)) { s.diffMax = (L.diff || 0) + 1; lines.push(`結算塔更深處的門打開了：下一世可以挑戰深度 ${s.diffMax + 1}（敵人更強，掉寶更好）。`); }
     const rec = this.debtRecord();
     if (rec) lines.push(rec);
     // 解約開場：第一次爬到第 7 層想起名字
@@ -564,11 +579,14 @@ const Game = {
   drop(kind, next) {
     const s = this.save, L = s.life, f = L.floor;
     const bases = Object.keys(GEAR).filter((id) => !GEAR[id].own && !GEAR[id].base && Redline.canUse(L.hero, id, L.form === 'human'));
-    const weights = kind === 'boss' ? (f >= 10 ? [0, 5, 30, 40, 25] : [0, 15, 40, 32, 13]) : kind === 'elite' ? [10, 30, 35, 20, 5] : f >= 6 ? [30, 35, 22, 10, 3] : [50, 32, 13, 4, 1];
+    // 塔越深，好東西越多：每深一層，高等級的權重放大
+    const d = L.diff || 0;
+    const weights = (kind === 'boss' ? (f >= 10 ? [0, 5, 30, 40, 25] : [0, 15, 40, 32, 13]) : kind === 'elite' ? [10, 30, 35, 20, 5] : f >= 6 ? [30, 35, 22, 10, 3] : [50, 32, 13, 4, 1]).map((w, t) => w * (1 + 0.35 * d) ** t);
+    const sum = weights.reduce((a, b) => a + b, 0); for (let t = 0; t < 5; t++) weights[t] *= 100 / sum;
     const roll = () => { let r = Math.random() * 100; for (let t = 0; t < 5; t++) if ((r -= weights[t]) < 0) return t; return 0; };
-    const lv = f + 2 * (this.lifeNo - 1);
+    const lv = f + 2 * (this.lifeNo - 1) + 3 * d;
     const make = (b, t) => { const { uid, rec } = Redline.rollItem(b, t, lv); s.items[uid] = rec; Redline.regItem(uid, rec); return uid; };
-    const n = kind === 'boss' ? 4 : kind === 'elite' ? 3 : Math.random() < 0.4 ? 2 : 1;
+    const n = (kind === 'boss' ? 4 : kind === 'elite' ? 3 : Math.random() < 0.4 ? 2 : 1) + (d >= 2 ? 1 : 0);
     const ids = [];
     for (let i = 0; i < n; i++) {
       const t = roll(), sl = i === 1 ? (GEAR[ids[0]].slot === 'weapon' ? 'charm' : 'weapon') : Math.random() < 0.5 ? 'weapon' : 'charm';

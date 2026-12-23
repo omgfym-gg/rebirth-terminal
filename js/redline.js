@@ -1603,14 +1603,13 @@ const TIER_MUL = [1, 1, 1.3, 1.6, 2];
 function rollItem(base, t, lv = 1) {
   const B = GEAR[base], slot = B.slot === 'weapon' ? 'w' : 'c', n = B.own ? 3 : t;
   const keys = Object.keys(AFX).filter((k) => AFX[k].s.includes(slot)), a = [];
-  const mul = TIER_MUL[t] * Math.min(1.6, 1 + 0.03 * (lv - 1));
-  while (a.length < n && keys.length) {
-    const k = keys.splice(Math.floor(Math.random() * keys.length), 1)[0], A = AFX[k];
-    const raw = (A.v[0] + Math.random() * (A.v[1] - A.v[0])) * mul;
-    a.push([k, A.pct ? Math.min(A.cap || 9, Math.round(raw * 100) / 100) : Math.max(1, Math.round(raw))]);
-  }
+  while (a.length < n && keys.length) a.push(rollAff(keys.splice(Math.floor(Math.random() * keys.length), 1)[0], t, lv));
   const uid = base + '~' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   return { uid, rec: { b: base, t, lv, a } };
+}
+function rollAff(k, t, lv) {
+  const A = AFX[k], raw = (A.v[0] + Math.random() * (A.v[1] - A.v[0])) * TIER_MUL[t] * Math.min(1.6, 1 + 0.03 * (lv - 1));
+  return [k, A.pct ? Math.min(A.cap || 9, Math.round(raw * 100) / 100) : Math.max(1, Math.round(raw))];
 }
 // 把存檔裡的一件登記進 GEAR，之後所有地方都用 GEAR[uid] 查
 function regItem(uid, r) {
@@ -1942,10 +1941,13 @@ function gearBox(store, done, doneText = '繼續', fixed = []) {
     ${f.gear.length ? f.gear.filter((id) => GEAR[id]).map((id) => `<p><b style="color:${GEAR[id].color}">${GEAR[id].n}</b>：${GEAR[id].d}</p>`).join('') : '<p class="muted">沒有裝備。</p>'}</div>`).join('');
   const junk = gearJunk(store);
   showBox(`<h2>裝備</h2><p class="muted">每人兩格：兵器加強出招，法寶護身（護盾、回血等），可以同時穿。背包 ${store.bag.length} 件。${store.note || ''}點欄位換裝。</p>${rows}${fix}
-    ${store.toss && junk.length ? `<button class="btn wide gjunk" style="margin-top:10px">丟掉沒穿的白・綠裝（${junk.length} 件）</button>` : ''}
+    ${store.craft ? `<button class="btn wide gcraft" style="margin-top:10px">打造：拆解、重洗詞綴、升階（魂晶 ${store.craft.mats()}）</button>` : ''}
+    ${store.toss && junk.length ? `<button class="btn wide gjunk" style="margin-top:10px">${store.craft ? `拆掉沒穿的白・綠裝（${junk.length} 件，魂晶 +${junk.reduce((a, id) => a + SALVAGE[GEAR[id].tier], 0)}）` : `丟掉沒穿的白・綠裝（${junk.length} 件）`}</button>` : ''}
     <button class="btn primary wide gdone" style="margin-top:10px">${doneText}</button>`);
   const jb = $('.box .gjunk');
-  if (jb) jb.onclick = () => { for (const id of junk) store.toss(id); store.save(); gearBox(store, done, doneText, fixed); };
+  if (jb) jb.onclick = () => { for (const id of junk) { if (store.craft) store.craft.add(SALVAGE[GEAR[id].tier]); store.toss(id); } store.save(); gearBox(store, done, doneText, fixed); };
+  const cb = $('.box .gcraft');
+  if (cb) cb.onclick = () => craftBox(store, () => gearBox(store, done, doneText, fixed));
   document.querySelectorAll('.box .gslot').forEach((b) => b.onclick = () => gearPickFor(store, b.dataset.h, b.dataset.s, () => gearBox(store, done, doneText, fixed)));
   $('.box .gdone').onclick = () => { store.save(); done(); };
 }
@@ -1987,6 +1989,45 @@ function gearGive(store, id, back) {
     if (h) { store.eq[h] = store.eq[h] || {}; store.eq[h][sl] = id; store.save(); }
     back();
   });
+}
+// ───── 打造 ─────
+// 拆解：裝備拆成魂晶（白 1、綠 2、藍 4、紫 8、橘 16）。重洗：同一件、同等級，詞綴全部重抽。升階：等級 +1，多一條詞綴
+const SALVAGE = [1, 2, 4, 8, 16], REROLL = [0, 3, 6, 12, 24], UPGRADE = [4, 10, 24, 50];
+// 打造要用的 store.craft：{ mats() 現有魂晶, add(n) 加減魂晶, rec(id) 這件的紀錄（舊存檔的原型裝備沒有）, set(id, rec) 存回去 }
+function rerollRec(r) { return { ...r, a: rollItem(r.b, r.t, r.lv).rec.a }; }
+function upgradeRec(r) {
+  const B = GEAR[r.b], slot = B.slot === 'weapon' ? 'w' : 'c', have = new Set(r.a.map((x) => x[0]));
+  const t = r.t + 1, free = Object.keys(AFX).filter((k) => AFX[k].s.includes(slot) && !have.has(k));
+  return { ...r, t, a: free.length ? [...r.a, rollAff(free[Math.floor(Math.random() * free.length)], t, r.lv)] : r.a };
+}
+function wornBy(store, id) { return store.heroes.find((h) => Object.values(store.eq[h] || {}).includes(id)) || Object.keys(store.eq).find((h) => Object.values(store.eq[h] || {}).includes(id)); }
+function craftBox(store, back) {
+  const C = store.craft, list = store.bag.filter((id) => GEAR[id]).sort((a, b) => GEAR[b].tier - GEAR[a].tier);
+  showBox(`<h2>打造</h2><p>魂晶：<b class="mats">${C.mats()}</b></p>
+    <p class="muted">點一件裝備：拆成魂晶、重洗詞綴（同等級全部重抽），或升階（多一條詞綴）。</p>
+    ${list.map((id) => { const it = GEAR[id], o = wornBy(store, id); return `<button class="btn opt cpick" data-id="${id}" style="border-color:${it.color}"><b style="color:${it.color}">${it.n}</b>（${it.rank}・${SLOT[it.slot]}）${o ? `<span class="muted">・${HEROES[o].name}穿著</span>` : ''}</button>`; }).join('') || '<p class="muted">背包是空的。</p>'}
+    <button class="btn primary wide cback" style="margin-top:8px">返回</button>`);
+  document.querySelectorAll('.box .cpick').forEach((b) => b.onclick = () => craftItem(store, b.dataset.id, () => craftBox(store, back)));
+  $('.box .cback').onclick = back;
+}
+function craftItem(store, id, back, note = '') {
+  const C = store.craft, it = GEAR[id], r = C.rec(id), o = wornBy(store, id), m = C.mats();
+  const rc = REROLL[it.tier], uc = it.tier < 4 ? UPGRADE[it.tier] : 0;
+  const btn = (cls, label, cost, ok) => `<button class="btn wide ${cls}" style="margin-top:8px"${ok ? '' : ' disabled'}>${label}${cost ? `（魂晶 −${cost}）` : ''}</button>`;
+  showBox(`<h2 style="color:${it.color}">${it.n}</h2><p class="muted">${it.rank}・${SLOT[it.slot]}・${it.kind}${o ? `・${HEROES[o].name}穿著` : ''}</p>
+    <p>${it.d}</p>${note ? `<p class="loot-legend">${note}</p>` : ''}<p>魂晶：<b>${m}</b></p>
+    ${r && rc ? btn('crr', '重洗詞綴', rc, m >= rc) : ''}
+    ${r && uc ? btn('cup', `升階成${TIER[it.tier + 1].n}`, uc, m >= uc) : ''}
+    ${btn('csal', `拆解（魂晶 +${SALVAGE[it.tier]}）`, 0, true)}
+    <button class="btn primary wide cback" style="margin-top:8px">返回</button>`);
+  const redo = (rec, msg) => { C.set(id, rec); regItem(id, rec); store.save(); sfx(rec.t >= 3 ? 'rare' : 'drop'); craftItem(store, id, back, msg); };
+  const rr = $('.box .crr'); if (rr) rr.onclick = () => { C.add(-rc); redo(rerollRec(r), '詞綴重洗了'); };
+  const up = $('.box .cup'); if (up) up.onclick = () => { C.add(-uc); redo(upgradeRec(r), `升階成${TIER[r.t + 1].n}！`); };
+  $('.box .csal').onclick = () => {
+    for (const h in store.eq) for (const sl in store.eq[h] || {}) if (store.eq[h][sl] === id) store.eq[h][sl] = null;
+    C.add(SALVAGE[it.tier]); store.toss(id); store.save(); sfx('drop'); back();
+  };
+  $('.box .cback').onclick = back;
 }
 // 沒人穿的白、綠裝：背包滿了可以一次丟掉
 function gearJunk(store) {
