@@ -95,7 +95,7 @@ const Game = {
       mats: 0,         // 魂晶：拆裝備得到，拿來重洗詞綴、升階
       diffMax: 0,      // 解鎖到的塔深度（難度）：打穿第 10 層就開下一層
       codex: {},       // 裝備圖鑑：拿過的 { '原型:等級': 1 }
-      eq: {},          // 誰身上穿什麼 { id: { weapon, charm, charm2, charm3 } }
+      eq: {},          // 誰身上穿什麼 { id: { weapon, armor, trinket, charm } }
       regulars: { zhang: { act: 0, choices: [] }, kai: { act: 0, choices: [] } },
       life: null,
       opening: 'quit', // 開場（依前作結局）
@@ -119,6 +119,12 @@ const Game = {
     for (const [u, r] of Object.entries(s.items)) if (!Redline.regItem(u, r)) delete s.items[u];
     s.vault = (s.vault || []).filter((id) => GEAR[id]);
     for (const e of Object.values(s.eq || {})) for (const k in e) if (e[k] && !GEAR[e[k]]) e[k] = null;
+    // 舊存檔：以前法寶一～三（charm、charm2、charm3）放的東西搬到它現在的部位，那格有東西就收回背包
+    for (const e of Object.values(s.eq || {})) {
+      const old = ['charm', 'charm2', 'charm3'].map((k) => e[k]).filter(Boolean);
+      delete e.charm2; delete e.charm3; e.charm = null;
+      for (const id of old) if (!e[GEAR[id].slot]) e[GEAR[id].slot] = id;
+    }
     // 舊存檔沒有圖鑑：用手上已經有的裝備補點亮
     if (!s.codex) { s.codex = {}; for (const id of s.vault) Redline.codexLight(s.codex, id); }
   },
@@ -593,7 +599,9 @@ const Game = {
     const n = (kind === 'boss' ? 4 : kind === 'elite' ? 3 : Math.random() < 0.4 ? 2 : 1) + (d >= 2 ? 1 : 0);
     const ids = [];
     for (let i = 0; i < n; i++) {
-      const t = roll(), sl = i === 1 ? (GEAR[ids[0]].slot === 'weapon' ? 'charm' : 'weapon') : Math.random() < 0.4 ? 'weapon' : 'charm';
+      // 部位平均掉；第二件一定跟第一件不同部位
+      const parts = Object.keys(Redline.SLOT).filter((x) => !ids.length || x !== GEAR[ids[0]].slot);
+      const t = roll(), sl = parts[randInt(0, parts.length - 1)];
       let c = bases.filter((id) => GEAR[id].slot === sl && GEAR[id].tier <= t);
       if (!c.length) c = bases.filter((id) => GEAR[id].slot === sl);
       if (c.length) ids.push(make(c[randInt(0, c.length - 1)], t));

@@ -1494,12 +1494,13 @@ function hideBox() { $('.overlay').classList.remove('show'); }
 function tip(html) { $('.tip').innerHTML = html; }
 
 // ───── 裝備：神器和邪物，效果都是改變線的畫法 ─────
-// 每位神魔四格（兵器 1、法寶 3）。神族只能用神器、魔族只能用邪物，專屬兵器只有本人能用。背包跟著靈魂走，存在手機裡。
-const SLOT = { weapon: '兵器', charm: '法寶' };
-// 身上的欄位：兵器 1 格、法寶 3 格（舊存檔的 charm 就是法寶一）
-const EQ = ['weapon', 'charm', 'charm2', 'charm3'];
-const EQ_NAME = { weapon: '兵器', charm: '法寶一', charm2: '法寶二', charm3: '法寶三' };
-const slotType = (sl) => (sl === 'weapon' ? 'weapon' : 'charm');
+// 每位神魔四格（兵器、衣甲、飾品、法寶）。神族只能用神器、魔族只能用邪物，專屬兵器只有本人能用。背包跟著靈魂走，存在手機裡。
+// 部位：兵器（紅線和攻擊）、衣甲（偏防守）、飾品（偏加成）、法寶（特殊效果），每人每個部位 1 格。
+// 要改格子：EQ 是身上的欄位、slotType 把欄位對到能放的部位（例如以後開兩格飾品 trinket2 → trinket）
+const SLOT = { weapon: '兵器', armor: '衣甲', trinket: '飾品', charm: '法寶' };
+const EQ = ['weapon', 'armor', 'trinket', 'charm'];
+const EQ_NAME = { ...SLOT };
+const slotType = (sl) => sl.replace(/\d+$/, '');
 const BAG_MAX = 30;
 const SIDE = Object.fromEntries(ALL_IDS.map((id) => [id, HEROES[id].faith]));
 const GEAR = {
@@ -1538,20 +1539,26 @@ const GEAR = {
   // ── 神器・法寶 ──
   pingan: { n: '平安符', kind: '神器', slot: 'charm', tier: 0, icon: '符', from: '民間信仰', st: { shield: 2 },
     d: '廟裡求來的平安符：每輪開始得 2 護盾。' },
-  incense: { n: '香火袋', kind: '神器', slot: 'charm', tier: 0, icon: '香', from: '民間信仰', st: { regen: 1 },
+  incense: { n: '香火袋', kind: '神器', slot: 'trinket', tier: 0, icon: '香', from: '民間信仰', st: { regen: 1 },
     d: '裝著廟裡香灰的小袋子：每輪開始回 1 生命。' },
-  jadepei: { n: '護身玉珮', kind: '神器', slot: 'charm', tier: 1, icon: '玉', from: '民間信仰', st: { regen: 2 },
+  jadepei: { n: '護身玉珮', kind: '神器', slot: 'trinket', tier: 1, icon: '玉', from: '民間信仰', st: { regen: 2 },
     d: '戴久了會替主人擋災的玉：每輪開始回 2 生命。' },
   bell: { n: '開光銅鈴', kind: '神器', slot: 'charm', tier: 1, icon: '鈴', from: '民間信仰', st: { shield: 3 },
     d: '鈴聲讓邪祟不敢靠近：每輪開始得 3 護盾。' },
   peach: { n: '蟠桃', kind: '神器', slot: 'charm', tier: 2, icon: '桃', from: '西遊記', st: { regen: 4 },
     d: '王母娘娘的仙桃，吃了延年益壽：每輪開始回 4 生命。' },
-  goldbell: { n: '金鐘罩', kind: '神器', slot: 'charm', tier: 2, icon: '鐘', from: '少林傳說', st: { shield: 5 },
+  goldbell: { n: '金鐘罩', kind: '神器', slot: 'armor', tier: 2, icon: '鐘', from: '少林傳說', st: { shield: 5 },
     d: '刀槍不入的護體金鐘：每輪開始得 5 護盾。' },
-  aegis: { n: '埃癸斯神盾', kind: '神器', slot: 'charm', tier: 3, icon: '盾', from: '希臘神話', st: { shield: 8 },
+  aegis: { n: '埃癸斯神盾', kind: '神器', slot: 'armor', tier: 3, icon: '盾', from: '希臘神話', st: { shield: 8 },
     d: '雅典娜的神盾：每輪開始得 8 護盾。' },
-  hagoromo: { n: '天女的羽衣', kind: '神器', slot: 'charm', tier: 3, icon: '羽', from: '日本傳說', st: { shield: 3 },
+  hagoromo: { n: '天女的羽衣', kind: '神器', slot: 'armor', tier: 3, icon: '羽', from: '日本傳說', st: { shield: 3 },
     d: '穿上就能飛：出招後可以點戰場上任何地方飛過去，自己決定站哪；每輪開始得 3 護盾。' },
+  daopao: { n: '八卦道袍', kind: '神器', slot: 'armor', tier: 0, icon: '袍', from: '道教', st: { shield: 2 },
+    d: '繡著八卦的道士袍：每輪開始得 2 護盾。' },
+  huxinjing: { n: '護心鏡', kind: '神器', slot: 'armor', tier: 1, icon: '鏡', from: '中國古代', st: { shield: 2, regen: 1 },
+    d: '綁在胸前的銅鏡，擋箭也照妖：每輪開始得 2 護盾、回 1 生命。' },
+  yemingzhu: { n: '夜明珠', kind: '神器', slot: 'trinket', tier: 2, icon: '珠', from: '民間傳說', st: { ink: 0.15, regen: 2 },
+    d: '夜裡自己會發光的寶珠：墨水 +15%，每輪開始回 2 生命。' },
   nuwa: { n: '女媧石', kind: '神器', slot: 'charm', tier: 4, icon: '媧', from: '中華上古傳說', st: { regen: 5, shield: 5 },
     d: '女媧補天剩下的五色石：每輪開始回 5 生命、得 5 護盾。' },
   // ── 邪物・兵器 ──
@@ -1574,11 +1581,11 @@ const GEAR = {
   chiyou: { n: '蚩尤戰斧', kind: '邪物', slot: 'weapon', tier: 4, icon: '蚩', from: '中華上古傳說', st: { dmg: 6, ink: 0.2 },
     d: '和黃帝大戰涿鹿的戰神之斧：每一下 +6 傷害，墨水 +20%。代價：每輪開始扣 1 生命。', roundCost: 1 },
   // ── 邪物・法寶 ──
-  blackcat: { n: '黑貓鈴鐺', kind: '邪物', slot: 'charm', tier: 0, icon: '貓', from: '民間怪談', st: { shield: 2 },
+  blackcat: { n: '黑貓鈴鐺', kind: '邪物', slot: 'trinket', tier: 0, icon: '貓', from: '民間怪談', st: { shield: 2 },
     d: '黑貓脖子上掉下來的鈴鐺：每輪開始得 2 護盾。' },
   paperman: { n: '紙紮人', kind: '邪物', slot: 'charm', tier: 0, icon: '紙', from: '民間習俗', st: { regen: 1 },
     d: '燒給死人的紙紮替身：每輪開始回 1 生命。' },
-  skullbeads: { n: '骷髏念珠', kind: '邪物', slot: 'charm', tier: 1, icon: '珠', from: '密教傳說', st: { shield: 3 },
+  skullbeads: { n: '骷髏念珠', kind: '邪物', slot: 'trinket', tier: 1, icon: '珠', from: '密教傳說', st: { shield: 3 },
     d: '一顆顆骷髏串成的念珠：每輪開始得 3 護盾。' },
   wara: { n: '丑時參的稻草人', kind: '邪物', slot: 'charm', tier: 1, icon: '咒', from: '日本詛咒',
     d: '半夜把釘子釘進稻草人：每次受傷，隨機一個敵人受 3 傷害。' },
@@ -1586,14 +1593,22 @@ const GEAR = {
     d: '能實現三個願望、代價卻很可怕的乾枯猴爪：每打倒一個敵人，全隊各回 4 生命。代價：每輪開始扣 1 生命。', roundCost: 1 },
   faust: { n: '浮士德的契約', kind: '邪物', slot: 'charm', tier: 2, icon: '契', from: '德國傳說', st: { ink: 0.4 },
     d: '用靈魂跟惡魔梅菲斯特換來的力量：墨水 +40%。代價：每輪開始扣 1 生命。', roundCost: 1 },
-  dracula: { n: '德古拉的斗篷', kind: '邪物', slot: 'charm', tier: 3, icon: '血', from: '吸血鬼傳說',
+  dracula: { n: '德古拉的斗篷', kind: '邪物', slot: 'armor', tier: 3, icon: '血', from: '吸血鬼傳說',
     d: '吸血鬼伯爵的披風：打出的傷害吸回 30% 生命。代價：每輪開始扣 1 生命（怕光）。', roundCost: 1 },
   pandora: { n: '潘朵拉的盒子', kind: '邪物', slot: 'charm', tier: 3, icon: '盒', from: '希臘神話',
     d: '打開就關不回去：每輪開始開一次盒，一半機率敵人全體各受 6 傷害，一半機率自己受 3。' },
   gloryhand: { n: '光榮之手', kind: '邪物', slot: 'charm', tier: 3, icon: '手', from: '歐洲傳說',
     d: '用絞刑犯的手做的蠟燭台，點起來屋裡的人都睡死：每輪開始隨機一個一般敵人睡著（下次不能行動）。代價：每輪開始扣 1 生命。', roundCost: 1 },
-  solomon: { n: '所羅門王的指環', kind: '邪物', slot: 'charm', tier: 4, icon: '環', from: '中東傳說', st: { shield: 5 },
+  solomon: { n: '所羅門王的指環', kind: '邪物', slot: 'trinket', tier: 4, icon: '環', from: '中東傳說', st: { shield: 5 },
     d: '能使喚七十二柱魔神的指環：每輪開始得 5 護盾，並讓一個一般敵人錯亂（下次行動改打自己的同伴）。代價：每輪開始扣 1 生命。', roundCost: 1 },
+  shroud: { n: '壽衣', kind: '邪物', slot: 'armor', tier: 0, icon: '壽', from: '民間習俗', st: { regen: 1 },
+    d: '給死人穿的衣服，穿上就像已經死過一次：每輪開始回 1 生命。' },
+  mummywrap: { n: '木乃伊裹布', kind: '邪物', slot: 'armor', tier: 1, icon: '布', from: '埃及傳說', st: { shield: 3 },
+    d: '一圈一圈纏上的千年麻布：每輪開始得 3 護盾。' },
+  wolfpelt: { n: '狼人的毛皮', kind: '邪物', slot: 'armor', tier: 2, icon: '狼', from: '歐洲傳說', st: { shield: 3, thorns: 3 },
+    d: '月圓夜剝下的狼皮：每輪開始得 3 護盾，每次受傷隨機一個敵人受 3 傷害。' },
+  hopediamond: { n: '希望之鑽', kind: '邪物', slot: 'trinket', tier: 2, icon: '鑽', from: '美國詛咒傳說', st: { dmg: 2 },
+    d: '戴過的人都沒有好下場的藍色鑽石：每一下 +2 傷害。代價：每輪開始扣 1 生命。', roundCost: 1 },
   // 另外 10 位的專屬兵器
   ex_brigid: { n: '布麗姬的聖火', kind: '神器', slot: 'weapon', own: 'brigid', icon: '火', color: '#ff8a30', from: '凱爾特神話',
     d: '聖火之路：布麗姬直線、自由線畫過的地方燒一輪。敵人走過火路去攻擊，會燃燒 2 輪。' },
@@ -2020,7 +2035,7 @@ function gearBox(store, done, doneText = '繼續', fixed = []) {
   const fix = fixed.map((f) => `<div class="gear-hero"><b style="color:${HEROES[f.id].color}">${HEROES[f.id].name}</b><span class="muted">（${f.tag || ''}・穿著原本的裝備，不能換）</span>
     ${f.gear.length ? f.gear.filter((id) => GEAR[id]).map((id) => `<p><b style="color:${GEAR[id].color}">${GEAR[id].n}</b>：${GEAR[id].d}</p>`).join('') : '<p class="muted">沒有裝備。</p>'}</div>`).join('');
   const junk = gearJunk(store);
-  showBox(`<h2>裝備</h2>${flashNote(store)}<p class="muted">每人四格：兵器 1 格加強出招，法寶 3 格護身（護盾、回血等），效果疊在一起。背包 ${store.bag.length}/${BAG_MAX}。${store.note || ''}點欄位換裝。</p>${rows}${fix}
+  showBox(`<h2>裝備</h2>${flashNote(store)}<p class="muted">每人四格：兵器加強紅線和攻擊、衣甲偏防守、飾品偏加成、法寶有特殊效果，效果疊在一起。背包 ${store.bag.length}/${BAG_MAX}。${store.note || ''}點欄位換裝。</p>${rows}${fix}
     ${store.codex ? `<button class="btn wide gcodex" style="margin-top:10px">${codexLabel(store.codex)}</button>` : ''}
     ${store.craft ? `<button class="btn wide gcraft" style="margin-top:10px">打造：拆解、重洗詞綴、升階（魂晶 ${store.craft.mats()}）</button>` : ''}
     ${store.toss && junk.length ? `<button class="btn wide gjunk" style="margin-top:10px">${store.craft ? `拆掉沒穿的白・綠裝（${junk.length} 件，魂晶 +${junk.reduce((a, id) => a + SALVAGE[GEAR[id].tier], 0)}）` : `丟掉沒穿的白・綠裝（${junk.length} 件）`}</button>` : ''}
@@ -2093,8 +2108,9 @@ const codexLit = (codex) => codexCells().filter((k) => codex[k]).length;
 const codexBonus = (codex) => Math.floor(codexLit(codex) / 10) / 100;
 const codexLabel = (codex) => { const n = codexLit(codex); return `裝備圖鑑 ${n}/${codexCells().length}・全隊傷害、墨水 +${Math.round(codexBonus(codex) * 100)}%（再 ${10 - n % 10} 格 +1%）`; };
 function codexBox(codex, back) {
-  const groups = [['神器・兵器', (it) => it.kind === '神器' && it.slot === 'weapon' && !it.own], ['神器・法寶', (it) => it.kind === '神器' && it.slot === 'charm'],
-    ['邪物・兵器', (it) => it.kind === '邪物' && it.slot === 'weapon' && !it.own], ['邪物・法寶', (it) => it.kind === '邪物' && it.slot === 'charm'], ['專屬兵器', (it) => it.own]];
+  const groups = [];
+  for (const k of ['神器', '邪物']) for (const sl of Object.keys(SLOT)) groups.push([`${k}・${SLOT[sl]}`, (it) => it.kind === k && it.slot === sl && !it.own]);
+  groups.push(['專屬兵器', (it) => it.own]);
   const cell = (b) => { const it = GEAR[b], ts = CODEX_T.filter((t) => (it.own ? t === 4 : t >= it.tier)), any = ts.some((t) => codex[b + ':' + t]);
     return `<div class="cdx${any ? '' : ' off'}" title="${it.n}">${gicon(b, 36)}<div class="cdx-dots">${ts.map((t) => `<i style="background:${codex[b + ':' + t] ? TIER[t].c : '#333'}"></i>`).join('')}</div><small>${any ? it.n : '？？？'}</small></div>`; };
   showBox(`<h2>裝備圖鑑</h2><p class="muted">每種裝備第一次拿到<b style="color:${TIER[2].c}">藍</b>、<b style="color:${TIER[3].c}">紫</b>、<b style="color:${TIER[4].c}">橘</b>各點亮一格（升階得到的也算）。每 10 格全隊傷害、墨水永久 +1%，轉生也留著。</p>
@@ -3185,7 +3201,7 @@ function renderHelp() {
   <p><b>靈魂</b>：神魔倒下會變成發藍光的靈魂，頭上寫還剩幾輪。其他隊友的線穿過靈魂（畫圈圈住也算），出招就救回來、回一半生命；倒數完沒人救就魂散，這一層不能再上場。會搶魂的敵人會去把靈魂抓走封印（靈魂下面會寫「有怪要來搶！」），2 輪內打倒他就放出來，沒打倒他會帶著靈魂逃走，那位神魔這一世都不能再上場。</p>
   <p><b>因果債</b>：斬殺、吞掉這類直接把敵人帶走的招，每帶走一個欠 1 點債。債太多，追債人會找上門。</p>
   <p><b>精英、魔王</b>的特性寫在每層開場，也可以點他們看。典獄長每次行動都先甩出的鎖鏈會剪斷直線和自由線，畫圈不受影響。</p>
-  <p><b>裝備</b>：每位神魔有兵器 1 格、法寶 3 格。每種裝備第一次拿到藍、紫、橘會點亮裝備圖鑑，每 10 格全隊傷害、墨水永久 +1%。神族只能用神器，魔族只能用邪物，專屬兵器只有本人能用。精英層打完可以從三件裡選一件，魔王層有機會掉專屬兵器（試玩版第 1 層也會掉一件）。裝備會改變線的畫法，名字上面的小方塊就是身上的裝備。</p>
+  <p><b>裝備</b>：每位神魔有兵器、衣甲、飾品、法寶各 1 格。每種裝備第一次拿到藍、紫、橘會點亮裝備圖鑑，每 10 格全隊傷害、墨水永久 +1%。神族只能用神器，魔族只能用邪物，專屬兵器只有本人能用。精英層打完可以從三件裡選一件，魔王層有機會掉專屬兵器（試玩版第 1 層也會掉一件）。裝備會改變線的畫法，名字上面的小方塊就是身上的裝備。</p>
   ${Object.values(GEAR).filter((it) => !it.base).sort((a, b) => b.tier - a.tier).map((it) => `<p><b style="color:${it.color}">${it.n}</b>（${it.rank}・${it.kind}・${SLOT[it.slot]}${it.own ? `・${HEROES[it.own].name}專屬` : ''}）：${it.d}</p>`).join('')}`;
 }
 window.__s = () => ({ run, heroes, foes, hits, path, chains, who, skillIdx, busy });
