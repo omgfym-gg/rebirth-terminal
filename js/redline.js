@@ -995,7 +995,8 @@ function fireTalents(list, h) {
 
 // ───── 出招 ─────
 async function go() {
-  if (busy || (!hits.length && !soulHits().length)) return;
+  if (busy || drawing) return;
+  if (!hits.length && !soulHits().length) return pass();
   const h = hero(), sk = skill(), steps = results(), tal = talentsHit(), cx = crossings(), saves = soulHits();
   busy = true; casting = true; updateUi(); renderSkills();
   gearLink(h);
@@ -1075,6 +1076,28 @@ async function go() {
   run.glow = null; path = []; hits = [];
   if (foes.every((e) => e.dead)) return winFloor();
   // 三位神魔都出過招，敵人才行動
+  if (heroes.some((x, i) => i > who && !x.dead && !x.carried)) { busy = false; return nextHero(); }
+  await enemyTurn();
+}
+
+// 碰不到敵人也不會卡住：畫了線但沒碰到人，近身招就沿著線往前衝（不算出招、不進冷卻），遠程招或沒招可用就跳過這一手
+const canAct = (h) => h.skills.some((sk, i) => !(h.cds[i] > 0) && h.lv >= SKILL_LV[i]);
+const passText = () => (skill().melee && path.length > 1 && skill().shape !== 'circle' ? '往前衝' : '跳過這手');
+async function pass() {
+  const h = hero(), sk = skill();
+  if (path.length < 2 && canAct(h) && skill() && !(h.cds[skillIdx] > 0) && h.lv >= SKILL_LV[skillIdx]) return;
+  busy = true; updateUi();
+  if (sk.melee && path.length > 1 && sk.shape !== 'circle') {
+    const foot = densify(path).map((p) => clampPos({ x: p.x, y: p.y + 46 })), cum = [0];
+    for (let i = 1; i < foot.length; i++) cum.push(cum[i - 1] + dist(foot[i], foot[i - 1]));
+    float(h, '往前衝', '#c0c0c0', 20);
+    await travel(h, foot, cum, 0, cum[cum.length - 1], 1.1);
+    h.moving = false;
+  } else { float(h, '跳過這手', '#c0c0c0', 20); await wait(300); }
+  clearPath();
+  await settle();
+  await wait(250);
+  path = []; hits = [];
   if (heroes.some((x, i) => i > who && !x.dead && !x.carried)) { busy = false; return nextHero(); }
   await enemyTurn();
 }
@@ -3004,7 +3027,9 @@ function updateUi() {
   $('.ink div').style.width = Math.max(0, 100 - used / inkMax() * 100) + '%';
   $('.ink div').style.background = hero().color;
   const saves = soulHits();
-  $('.go').disabled = !flying && (busy || (!hits.length && !saves.length) || drawing);
+  const skipOk = path.length > 1 || !canAct(hero()) || hero().cds[skillIdx] > 0 || hero().lv < SKILL_LV[skillIdx];
+  $('.go').disabled = !flying && (busy || drawing || (!hits.length && !saves.length && !skipOk));
+  if (!flying && !busy) $('.go').textContent = hits.length || saves.length || !skipOk ? '出招' : passText();
   $('.redo').disabled = busy || !path.length;
   const mv = $('.move');
   if (mv) { mv.disabled = !!flying || busy || hero().moved; mv.textContent = moving ? '取消' : hero().moved ? '已移動' : '移動'; }
@@ -3018,7 +3043,8 @@ function updateUi() {
     tip(`「${sk.name}」會打 ${results().filter((x) => x.u.side === 'enemy' && x.dmg && !x.cross).length} 下（${new Set(hits.filter((u) => u.side === 'enemy')).size} 個敵人）${tal.length ? `，觸發天賦 <b>${tal.map((t) => t.name + '・' + t.talent.n).join('、')}</b>` : ''}${cx.length ? `，<b>紅線交會 ${cx.length} 處</b>${sk.xc ? `（交會加成 ×${cx.length}：${sk.xc.d}）` : ''}` : ''}。${sk.shape === 'tap' && hits.length < sk.max ? '可以繼續點，' : ''}${saves.length ? `，<b>救回 ${saves.map((u) => u.name).join('、')}</b>` : ''}。滿意就按出招，不滿意按重畫。`);
   }
   else if (saves.length) tip(`這一筆會<b>救回 ${saves.map((u) => u.name).join('、')}</b>（回一半生命）。按出招就救。`);
-  else tip(`這條線沒有碰到目標，按重畫再來。`);
+  else if (path.length > 1) tip(`這條線沒有碰到目標。可以按重畫再來，或按「${passText()}」${passText() === '往前衝' ? '沿著線跑過去，這手不出招' : '把這一手讓給下一位'}。`);
+  else tip(`${hero().name}現在沒有能用的招，按「跳過這手」。`);
 }
 
 $('.redo').onclick = () => { if (!busy) clearPath(); };
