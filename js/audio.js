@@ -79,6 +79,10 @@ const SFX = {
   cross: (t) => { [84, 88, 91, 96].forEach((n, i) => tone(sfxBus, t + i * 0.04, { f: midi(n), dur: 0.2, vol: 0.14 })); noise(sfxBus, t, { dur: 0.3, vol: 0.3, hp: 1500 }); },
   win: (t) => [[72, 0], [76, 0.1], [79, 0.2], [84, 0.3]].forEach(([n, d]) => tone(sfxBus, t + d, { f: midi(n), dur: d === 0.3 ? 0.5 : 0.12, vol: 0.2 })),
   lose: (t) => [[69, 0], [65, 0.25], [62, 0.5], [57, 0.75]].forEach(([n, d]) => tone(sfxBus, t + d, { type: 'triangle', f: midi(n), dur: 0.4, vol: 0.3 })),
+  // 掉寶：一般「叮」、紫裝亮一點、橘裝（傳說）低音轟一聲加上閃亮的和弦
+  drop: (t) => { tone(sfxBus, t, { type: 'sine', f: 220, f2: 90, dur: 0.1, vol: 0.4 }); tone(sfxBus, t + 0.03, { type: 'triangle', f: 1320, dur: 0.08, vol: 0.12 }); },
+  rare: (t) => { tone(sfxBus, t, { type: 'sine', f: 200, f2: 80, dur: 0.14, vol: 0.5 }); [79, 83, 86].forEach((n, i) => tone(sfxBus, t + 0.04 + i * 0.06, { type: 'triangle', f: midi(n), dur: 0.22, vol: 0.16 })); },
+  legend: (t) => { tone(sfxBus, t, { type: 'sine', f: 90, f2: 30, dur: 0.6, vol: 0.9 }); noise(sfxBus, t, { dur: 0.5, vol: 0.35, lp: 700 }); [72, 76, 79, 84, 88, 91].forEach((n, i) => tone(sfxBus, t + 0.12 + i * 0.07, { type: 'triangle', f: midi(n), dur: 0.7, vol: 0.14 })); noise(sfxBus, t + 0.15, { dur: 0.9, vol: 0.12, hp: 5000 }); },
   rebirth: (t) => { for (let i = 0; i < 8; i++) tone(sfxBus, t + i * 0.06, { type: 'triangle', f: midi(60 + [0, 4, 7, 11, 12, 16, 19, 24][i]), dur: 0.3, vol: 0.15 }); },
 };
 const last = {};

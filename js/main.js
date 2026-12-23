@@ -90,7 +90,8 @@ const Game = {
       boons: { soulExtra: 0, parcel: false },
       history: [],
       lv: {},          // 神魔等級 { id: { lv, exp } }
-      vault: [],       // 這一世拿到的裝備（轉生時清空）
+      vault: [],       // 背包：拿到的裝備永久保留，轉生也帶著走
+      items: {},       // 每一件裝備的實體 { uid: { b 原型, t 等級, lv, a 詞綴 } }
       eq: {},          // 誰身上穿什麼 { id: { weapon, charm } }
       regulars: { zhang: { act: 0, choices: [] }, kai: { act: 0, choices: [] } },
       life: null,
@@ -104,6 +105,17 @@ const Game = {
       const raw = localStorage.getItem(SAVE_KEY);
       if (raw) this.save = JSON.parse(raw);
     } catch (e) { this.save = null; }
+    this.regItems();
+  },
+
+  // 存檔裡的每件裝備登記進 GEAR（登記不了的就從背包、身上拿掉）
+  regItems() {
+    const s = this.save;
+    if (!s) return;
+    s.items = s.items || {};
+    for (const [u, r] of Object.entries(s.items)) if (!Redline.regItem(u, r)) delete s.items[u];
+    s.vault = (s.vault || []).filter((id) => GEAR[id]);
+    for (const e of Object.values(s.eq || {})) for (const k in e) if (e[k] && !GEAR[e[k]]) e[k] = null;
   },
 
   persist() {
@@ -250,14 +262,14 @@ const Game = {
 
   // ───────── 轉生櫃台 ─────────
 
-  // 前世之影：死過的每一世都能帶上場，停在死前的等級、空手上場（同一位神魔只算最近那一世）
+  // 前世之影：死過的每一世都能帶上場，停在死前的等級，穿著背包裡給他的裝備（同一位神魔只算最近那一世）
   // side：這一世走的路限定的陣營（入魔只帶魔族、升仙只帶神族，為人不限）
   shadowOptions(except, side) {
     const seen = new Set(), out = [];
     for (const h of [...this.save.history].reverse()) {
       if (!HEROES[h.hero] || h.hero === except || seen.has(h.hero) || (side && HEROES[h.hero].faith !== side)) continue;
       seen.add(h.hero);
-      out.push({ id: h.hero, level: h.level, gear: [], life: h.life });
+      out.push({ id: h.hero, level: h.level, gear: this.eqOf(h.hero), life: h.life });
     }
     return out;
   },
@@ -279,7 +291,7 @@ const Game = {
       if (!pick.hero) return [];
       const opts = this.shadowOptions(pick.hero, FORMS[pick.form].side);
       const shadows = opts.length <= 2 ? opts : pick.shadows.map((i) => opts[i]).filter(Boolean);
-      const out = [{ id: pick.hero, tag: TAGS.now }, ...shadows.map((o) => ({ id: o.id, tag: TAGS.shadow, level: o.level, gear: [], life: o.life }))];
+      const out = [{ id: pick.hero, tag: TAGS.now }, ...shadows.map((o) => ({ id: o.id, tag: TAGS.shadow, level: o.level, gear: this.eqOf(o.id), life: o.life }))];
       // 派遣同事也照這一世走的路派：入魔只派魔族、升仙只派神族
       const side = FORMS[pick.form].side;
       if (opts.length <= 2) for (const id of s.offer.crew) { if (out.length >= 3) break; if ((!side || HEROES[id].faith === side) && !out.some((p) => p.id === id)) out.push({ id, tag: TAGS.crew }); }
@@ -361,7 +373,6 @@ const Game = {
   beginLife(form, party) {
     if (typeof Snd !== 'undefined') Snd.sfx('rebirth');
     const s = this.save;
-    s.vault = []; s.eq = {}; // 每一世的裝備從零開始
     const hero = party[0].id;
     const lines = [];
     // 阿凱的包裹：今世的神魔先升一級
@@ -400,7 +411,7 @@ const Game = {
 
   // ───────── 爬塔：一層一場一筆紅線 ─────────
 
-  // 出戰的三位：都穿這一世拿到的裝備（前世之影也是空手來的）
+  // 出戰的三位：都穿背包裡的裝備（裝備永久保留）
   battleParty() {
     const L = this.save.life;
     return L.party.filter((m) => !(L.sealed || []).includes(m.id)).map((m) => ({ id: m.id, tag: m.tag, hp: L.hp[m.id], maxHp: L.maxHp[m.id], gear: this.eqOf(m.id), res: (L.res || {})[m.id] || 0, dmgMul: m.tag === TAGS.now ? L.dmgMul || 1 : 1, lv: m.tag === TAGS.shadow ? m.level : this.lvOf(m.id).lv, picks: this.lvOf(m.id).pick }));
@@ -437,7 +448,7 @@ const Game = {
     if (/[?&]ex\b/.test(location.search)) for (const m of L.party) {
       const id = 'ex_' + m.id;
       if (!GEAR[id]) continue;
-      if (!s.vault.includes(id)) s.vault.push(id);
+      if (!s.vault.some((g) => Redline.baseOf(g) === id)) s.vault.push(id);
       s.eq[m.id] = s.eq[m.id] || {}; s.eq[m.id].weapon = id;
     }
     const f = L.floor + 1, kind = floorKind(f);
@@ -460,7 +471,8 @@ const Game = {
 
   gearStore() {
     const s = this.save, L = s.life;
-    return { note: '這一世拿到的裝備，轉生時會清空。', bag: s.vault, eq: s.eq, heroes: L.party.map((m) => m.id), anyKind: (hid) => L.form === 'human' && hid === L.hero, save: () => this.persist() };
+    return { note: '裝備永久保留，轉生也帶著走。', bag: s.vault, eq: s.eq, heroes: L.party.map((m) => m.id), anyKind: (hid) => L.form === 'human' && hid === L.hero, save: () => this.persist(),
+      toss: (id) => { s.vault.splice(s.vault.indexOf(id), 1); delete s.items[id]; } };
   },
 
   afterFloor(f, r) {
@@ -512,7 +524,8 @@ const Game = {
       lines.push('往上的樓梯分成了兩條路。');
       this.story(lines, null, { speaker: '結算塔', choices: two.map((k) => ({ label: `${EVENTS[k].name}：${EVENTS[k].desc}`, action: () => this.runEvent(k) })) });
     };
-    const go = () => (kind === 'normal' && !r.debtorKilled ? next() : this.drop(kind === 'normal' ? 'elite' : kind, next));
+    // 刷寶：每一層都會掉裝備
+    const go = () => this.drop(kind === 'normal' && r.debtorKilled ? 'elite' : kind, next);
     this.pickPerks(go);
   },
 
@@ -545,33 +558,34 @@ const Game = {
     done();
   },
 
-  // 精英、魔王掉裝備：三選一。只掉今世穿得了的（神族掉神器、魔族掉邪物，為人兩種都掉）；魔王優先掉今世的專屬兵器
-  // 每一格先抽等級（白・普通 → 橘・傳說），越高層、魔王越容易出好東西；抽到的等級沒東西了就往下找、再往上找
+  // 刷寶掉落：每層都掉，全部收進背包。一般 1～2 件、精英 3 件、魔王 4 件（再加專屬兵器）
+  // 只掉今世穿得了的（神族掉神器、魔族掉邪物，為人兩種都掉）。每件先抽等級（白 → 橘），
+  // 再從原型等級不超過它的裝備裡挑一種（軒轅劍這種原型只會以橘裝掉出來），詞綴隨機
   drop(kind, next) {
     const s = this.save, L = s.life, f = L.floor;
-    const pool = Object.keys(GEAR).filter((id) => !GEAR[id].own && !s.vault.includes(id) && Redline.canUse(L.hero, id, L.form === 'human'));
-    const weights = kind === 'boss' ? (f >= 10 ? [0, 5, 30, 45, 20] : [0, 20, 40, 30, 10]) : f >= 6 ? [15, 30, 35, 17, 3] : [40, 35, 20, 5, 0];
+    const bases = Object.keys(GEAR).filter((id) => !GEAR[id].own && !GEAR[id].base && Redline.canUse(L.hero, id, L.form === 'human'));
+    const weights = kind === 'boss' ? (f >= 10 ? [0, 5, 30, 40, 25] : [0, 15, 40, 32, 13]) : kind === 'elite' ? [10, 30, 35, 20, 5] : f >= 6 ? [30, 35, 22, 10, 3] : [50, 32, 13, 4, 1];
     const roll = () => { let r = Math.random() * 100; for (let t = 0; t < 5; t++) if ((r -= weights[t]) < 0) return t; return 0; };
-    // 三格固定至少一件兵器、一件法寶（法寶＝護身的寶物，跟兵器各佔一格，可以同時穿）
-    const general = [];
-    for (const sl of shuffle(['weapon', 'charm', Math.random() < 0.5 ? 'weapon' : 'charm'])) {
-      const t = roll(), left = pool.filter((id) => !general.includes(id) && GEAR[id].slot === sl);
-      const order = [t, ...[0, 1, 2, 3, 4].filter((x) => x < t).reverse(), ...[0, 1, 2, 3, 4].filter((x) => x > t)];
-      for (const x of order) { const c = shuffle(left.filter((id) => GEAR[id].tier === x)); if (c.length) { general.push(c[0]); break; } }
+    const lv = f + 2 * (this.lifeNo - 1);
+    const make = (b, t) => { const { uid, rec } = Redline.rollItem(b, t, lv); s.items[uid] = rec; Redline.regItem(uid, rec); return uid; };
+    const n = kind === 'boss' ? 4 : kind === 'elite' ? 3 : Math.random() < 0.4 ? 2 : 1;
+    const ids = [];
+    for (let i = 0; i < n; i++) {
+      const t = roll(), sl = i === 1 ? (GEAR[ids[0]].slot === 'weapon' ? 'charm' : 'weapon') : Math.random() < 0.5 ? 'weapon' : 'charm';
+      let c = bases.filter((id) => GEAR[id].slot === sl && GEAR[id].tier <= t);
+      if (!c.length) c = bases.filter((id) => GEAR[id].slot === sl);
+      if (c.length) ids.push(make(c[randInt(0, c.length - 1)], t));
     }
-    // 魔王：今世的專屬兵器優先，再隨機補一把隊友（不含前世之影）的專屬兵器
-    const own = ['ex_' + L.hero].filter((id) => GEAR[id] && !s.vault.includes(id));
-    const crew = shuffle(L.party.filter((m) => m.tag !== TAGS.shadow && m.id !== L.hero).map((m) => 'ex_' + m.id).filter((id) => GEAR[id] && !s.vault.includes(id)));
-    // 魔王那格一般裝備優先給法寶，免得三件都是兵器
-    const charmFirst = [...general.filter((id) => GEAR[id].slot === 'charm'), ...general.filter((id) => GEAR[id].slot !== 'charm')];
-    const ids = (kind === 'boss' ? [...own, ...crew.slice(0, 1), ...charmFirst] : general).slice(0, 3);
-    if (!ids.length) {
-      s.fragments += 5; this.persist();
-      Redline.showBox('<h2>戰利品</h2><p>能拿的都拿過了。殘骸換成 5 個記憶碎片。</p><button class="btn primary wide ok">繼續</button>');
-      $('.box .ok').onclick = next;
-      return;
+    // 魔王：今世的專屬兵器（背包沒有就一定掉，有了一半機率再掉一把詞綴不同的），再一半機率掉一把隊友的
+    if (kind === 'boss') {
+      const has = (id) => s.vault.some((g) => Redline.baseOf(g) === id);
+      const own = 'ex_' + L.hero;
+      if (GEAR[own] && (!has(own) || Math.random() < 0.5)) ids.unshift(make(own, 4));
+      const crew = shuffle(L.party.filter((m) => m.tag !== TAGS.shadow && m.id !== L.hero).map((m) => 'ex_' + m.id).filter((id) => GEAR[id]));
+      if (crew.length && Math.random() < 0.5) ids.splice(1, 0, make(crew[0], 4));
     }
-    Redline.gearOffer(this.gearStore(), ids, kind === 'boss' ? '魔王掉落' : '精英掉落', next);
+    ids.sort((x, y) => GEAR[y].tier - GEAR[x].tier);
+    Redline.gearLoot(this.gearStore(), ids, kind === 'boss' ? '魔王掉落' : kind === 'elite' ? '精英掉落' : '戰利品', next);
   },
 
   runEvent(kind) {
@@ -630,8 +644,7 @@ const Game = {
     };
     s.history.push(record);
     L.alive = false;
-    // 裝備不帶到下一世，前世之影也是空手上場
-    s.vault = []; s.eq = {};
+    // 刷寶：裝備永久保留，跟著靈魂到下一世
 
     let frag = L.floor * 3 + L.kills;
     if (outcome === 'victory') frag += 15;

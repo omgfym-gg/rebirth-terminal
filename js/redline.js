@@ -604,7 +604,7 @@ function start(c) {
   gen++;
   cfg = c;
   run = { floor: c.floor, burnDmg: 3, markDmg: 2, exposeDmg: 3, stoneAt: 3, lostAt: 5, shardN: 2, up: { dmg: 0, ink: 1, ...(c.up || {}) }, executes: 0 };
-  heroes = c.party.map((p) => ({ ...HEROES[p.id], id: p.id, tag: p.tag || '', side: 'ally', art: (p.gear || []).includes('ex_' + p.id) && ART[p.id + '-ex'] ? p.id + '-ex' : p.id, gear: p.gear || [], maxHp: p.maxHp, hp: Math.max(0, Math.min(p.maxHp, p.hp)), dead: p.hp <= 0, soul: 0, sealed: false, faded: p.hp <= 0, dmgMul: p.dmgMul || 1, x: 0, y: 0, shield: 0, flash: 0, cds: [0, 0, 0, 0], anim: null, taunt: false, res: p.res || 0, wine: 0, lv: p.lv || 99, picks: p.picks || {} }));
+  heroes = c.party.map((p) => ({ ...HEROES[p.id], id: p.id, tag: p.tag || '', side: 'ally', art: (p.gear || []).some((g) => baseOf(g) === 'ex_' + p.id) && ART[p.id + '-ex'] ? p.id + '-ex' : p.id, gear: p.gear || [], maxHp: p.maxHp, hp: Math.max(0, Math.min(p.maxHp, p.hp)), dead: p.hp <= 0, soul: 0, sealed: false, faded: p.hp <= 0, dmgMul: p.dmgMul || 1, x: 0, y: 0, shield: 0, flash: 0, cds: [0, 0, 0, 0], anim: null, taunt: false, res: p.res || 0, wine: 0, lv: p.lv || 99, picks: p.picks || {} }));
   // 等級：招式複製一份給強化改，再套上選過的強化
   for (const h of heroes) { h.skills = h.skills.map((sk) => ({ ...sk })); h.perks = perksOf(h.id, h.lv, h.picks); }
   for (const h of heroes) for (const p of h.perks) if (p.setup) p.setup(h);
@@ -746,7 +746,7 @@ const cutters = () => (hero().noCut ? [] : chains.filter((c) => !c.owner.dead &&
 
 const hero = () => heroes && heroes[who];
 const skill = () => hero().skills[skillIdx];
-const inkMax = () => Math.round(skill().len * run.up.ink * (hero().ink || 1) * (hero().inkBuff || 1) * (wears(hero(), 'ex_wukong') && lineShape(skill()) ? 1.5 : 1) * (1 + gstat(hero(), 'ink')) * curse);
+const inkMax = () => Math.round(skill().len * run.up.ink * (hero().ink || 1) * (hero().inkBuff || 1) * (wears(hero(), 'ex_wukong') && lineShape(skill()) ? 1.5 : 1) * (1 + gstat(hero(), 'ink') + (hero().kInk || 0)) * curse);
 function clearPath() { path = []; hits = []; hitAt = []; inside = new Set(); zz = new Map(); closed = false; drawing = false; crossMemo = null; updateUi(); }
 
 // ───── 畫線 ─────
@@ -1054,6 +1054,9 @@ async function go() {
     fxPush({ type: 'ring', x: c.x, y: c.y, color: '#ff3048', dur: 600 });
     float({ x: c.x, y: c.y + 70 }, '紅線交會', '#ffe070', 20); sfx('cross');
     for (const st of steps.filter((x) => x.cross === c)) apply(st);
+    // 詞綴「交會」：交叉點再炸一圈
+    const xb = gstat(h, 'xboom');
+    if (xb) { fxPush({ type: 'ring', x: c.x, y: c.y, color: '#ff9a30', dur: 700 }); for (const e of foes) if (!e.dead && dist(center(e), c) < 130) apply({ u: e, dmg: xb, cross: c }); }
     await wait(250);
   }
   for (const st of self) apply(st);
@@ -1154,6 +1157,7 @@ function apply(s) {
   if (s.nope) float(u, s.nope, '#c0c0c0');
   if (s.dmg && u.dodge && !u.dodged) { u.dodged = true; float(u, '閃開', '#c0c0c0'); s = { ...s, dmg: 0 }; }
   if (s.red && !u.red) { u.red = true; setTimeout(() => float(u, '紅線', '#ff5c8d', 18), 120); }
+  if (s.dmg && casting && u.side === 'enemy' && !s.shared && !s.linked && !s.cross) s = gearRoll(s);
   if (s.dmg && u.side === 'enemy' && !s.shared && !s.linked && !s.cross) {
     const h = hero();
     if (h.onHit) h.onHit(h, s);
@@ -1574,11 +1578,54 @@ const TIER = [{ n: '普通', c: '#e6e6e6' }, { n: '精良', c: '#5ad16a' }, { n:
 for (const it of Object.values(GEAR)) { if (it.own) it.tier = 4; it.line = it.color; it.color = TIER[it.tier].c; it.rank = TIER[it.tier].n; }
 // 裝備清單：背包和誰身上穿什麼由呼叫的人存（試玩存在手機、主遊戲存在這一世的存檔），戰鬥裡每位神魔帶著 gear 陣列上場
 const gearOf = (h) => (h.gear || []).filter((id) => GEAR[id]);
-const wears = (h, id) => !!h && gearOf(h).includes(id);
+// 刷寶：同一種裝備每次掉的都不一樣。實際拿到的是一件「實體」（id 像 peachwood~k3x9），
+// 記著原型 base、等級 t、隨機詞綴 a；特殊效果看原型，數值是原型加上詞綴
+const baseOf = (id) => (GEAR[id] && GEAR[id].base) || id;
+const wears = (h, id) => !!h && gearOf(h).some((g) => baseOf(g) === id);
+// 隨機詞綴。v 是等級 1 的範圍，越高等級、越深層掉的越大；pct 的數值是比例（0.1 = 10%）
+const AFX = {
+  dmg: { p: '鋒利', v: [1, 2], s: 'wc', t: (v) => `每一下 +${v} 傷害` },
+  ink: { p: '綿長', v: [0.08, 0.15], pct: 1, s: 'wc', t: (v) => `墨水 +${v}%` },
+  wide: { p: '寬刃', v: [0.1, 0.2], pct: 1, s: 'w', t: (v) => `紅線加寬 ${v}%，比較好掃到敵人` },
+  crit: { p: '致命', v: [0.05, 0.1], pct: 1, cap: 0.25, s: 'w', t: (v) => `${v}% 機率爆擊（那一下傷害 ×2）` },
+  elite: { p: '屠魔', v: [0.1, 0.2], pct: 1, s: 'w', t: (v) => `打精英、魔王傷害 +${v}%` },
+  burn: { p: '焚燒', v: [0.1, 0.2], pct: 1, cap: 0.35, s: 'w', t: (v) => `${v}% 機率讓敵人燃燒` },
+  xboom: { p: '交會', v: [5, 9], s: 'wc', t: (v) => `紅線交會時爆炸，附近敵人受 ${v} 傷害` },
+  killInk: { p: '貪墨', v: [0.15, 0.25], pct: 1, s: 'w', t: (v) => `每打倒一個敵人，自己下一招墨水 +${v}%` },
+  killHeal: { p: '噬魂', v: [2, 4], s: 'wc', t: (v) => `每打倒一個敵人，自己回 ${v} 生命` },
+  leech: { p: '嗜血', v: [0.05, 0.1], pct: 1, s: 'wc', t: (v) => `打出的傷害吸回 ${v}% 生命` },
+  shield: { p: '堅固', v: [2, 3], s: 'c', t: (v) => `每輪開始護盾 +${v}` },
+  regen: { p: '回春', v: [1, 2], s: 'c', t: (v) => `每輪開始回 ${v} 生命` },
+  thorns: { p: '荊棘', v: [2, 4], s: 'c', t: (v) => `每次受傷，隨機一個敵人受 ${v} 傷害` },
+};
+const TIER_MUL = [1, 1, 1.3, 1.6, 2];
+// 抽一件：base 原型、t 等級（0 白 → 4 橘）、lv 掉落的深度（層數＋世數）。詞綴數＝等級（白 0、綠 1 … 橘 4），專屬兵器 3 條
+function rollItem(base, t, lv = 1) {
+  const B = GEAR[base], slot = B.slot === 'weapon' ? 'w' : 'c', n = B.own ? 3 : t;
+  const keys = Object.keys(AFX).filter((k) => AFX[k].s.includes(slot)), a = [];
+  const mul = TIER_MUL[t] * Math.min(1.6, 1 + 0.03 * (lv - 1));
+  while (a.length < n && keys.length) {
+    const k = keys.splice(Math.floor(Math.random() * keys.length), 1)[0], A = AFX[k];
+    const raw = (A.v[0] + Math.random() * (A.v[1] - A.v[0])) * mul;
+    a.push([k, A.pct ? Math.min(A.cap || 9, Math.round(raw * 100) / 100) : Math.max(1, Math.round(raw))]);
+  }
+  const uid = base + '~' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  return { uid, rec: { b: base, t, lv, a } };
+}
+// 把存檔裡的一件登記進 GEAR，之後所有地方都用 GEAR[uid] 查
+function regItem(uid, r) {
+  const B = GEAR[r.b];
+  if (!B || B.base) return null;
+  const st = { ...(B.st || {}) };
+  for (const [k, v] of r.a) st[k] = Math.round(((st[k] || 0) + v) * 100) / 100;
+  const lead = r.a.length && !B.own ? AFX[r.a[0][0]].p + '・' : '';
+  const aff = r.a.map(([k, v]) => `<br><span class="aff">◆ ${AFX[k].t(AFX[k].pct ? Math.round(v * 100) : v)}</span>`).join('');
+  return (GEAR[uid] = { ...B, base: r.b, tier: r.t, color: TIER[r.t].c, rank: TIER[r.t].n, n: lead + B.n, st, aff: r.a, d: B.d + aff });
+}
 const gstat = (h, k) => (h ? gearOf(h).reduce((a, id) => a + ((GEAR[id].st || {})[k] || 0), 0) : 0);
 // anyKind：這一世為人，神器、邪物都能用（專屬兵器還是只有本人能用）
 const canUse = (heroId, id, anyKind) => { const it = GEAR[id]; return it.own ? it.own === heroId : anyKind || it.kind === (SIDE[heroId] === '神' ? '神器' : '邪物'); };
-const hitR = () => HIT_R * (wears(hero(), 'ruyi') ? 1.5 : 1) * (skill().wide ? 1.5 : 1);
+const hitR = () => HIT_R * (wears(hero(), 'ruyi') ? 1.5 : 1) * (skill().wide ? 1.5 : 1) * (1 + gstat(hero(), 'wide'));
 const lineShape = (sk) => sk.shape === 'line' || sk.shape === 'dash';
 const freeShape = (sk) => sk.shape === 'free' || sk.shape === 'zigzag';
 let zones = [], flying = null;
@@ -1668,7 +1715,7 @@ function gearResults(h, res) {
 
 // 姻緣簿：出招前把這一招會打到的敵人兩兩綁起來
 function gearLink(h) {
-  h.inkBuff = 0;
+  h.inkBuff = 0; h.kInk = 0;
   if (!wears(h, 'ex_yuelao')) return;
   const en = [...new Set(hits.filter((u) => u.side === 'enemy' && !u.dead))];
   for (let i = 0; i + 1 < en.length; i += 2) { en[i].link = en[i + 1]; en[i + 1].link = en[i]; float(en[i + 1], '紅線', '#ff5c8d', 18); }
@@ -1698,6 +1745,25 @@ function gearOnApply(s) {
     if (v > 0) { h.hp += v; float(h, '吸 +' + v, '#e04060', 18); }
   }
   if (s.cost && h.hp > 1) { h.hp -= 1; float(h, '妖刀 -1', '#c060ff', 18); }
+  // 隨機詞綴：吸血、燃燒、擊殺回血、擊殺回墨水
+  if (!casting || !h || !s.dmg || s.u.side !== 'enemy' || s.shared || s.linked) return;
+  const lc = gstat(h, 'leech');
+  if (lc && !s.u.noStatus) { const v = Math.min(Math.max(1, Math.round(s.dmg * lc)), h.maxHp - h.hp); if (v > 0) { h.hp += v; float(h, '吸 +' + v, '#e04060', 16); } }
+  if (!s.u.dead && Math.random() < gstat(h, 'burn')) addBurn(s.u, 1);
+  if (s.u.dead && !s.u.lootKill) {
+    s.u.lootKill = true;
+    const kh = gstat(h, 'killHeal'), ki = gstat(h, 'killInk');
+    if (kh) apply({ u: h, heal: kh });
+    if (ki) { h.kInk = (h.kInk || 0) + ki; float(h, `下一招墨水 +${Math.round(h.kInk * 100)}%`, '#9fd8ff', 16); }
+  }
+}
+// 爆擊、屠魔：出招打中敵人那一下才算
+function gearRoll(s) {
+  const h = hero();
+  let d = s.dmg;
+  if (s.u.elite) d = Math.round(d * (1 + gstat(h, 'elite')));
+  if (Math.random() < gstat(h, 'crit')) { d *= 2; float(s.u, '爆擊', '#ffe070', 22); }
+  return d === s.dmg ? s : { ...s, dmg: d };
 }
 
 // 出招跑完之後：留下冰地、乾坤圈；穿羽衣的可以飛
@@ -1752,6 +1818,8 @@ function gearNewRound(first) {
 }
 // 土地廟：附近的隊友受傷 -3
 function gearHurt(h, d) {
+  const th = gstat(h, 'thorns');
+  if (d > 0 && th) { const live = foes.filter((e) => !e.dead); if (live.length) tickDmg(live[Math.floor(Math.random() * live.length)], th, '#80d080'); }
   if (d > 0 && wears(h, 'wara')) { const live = foes.filter((e) => !e.dead); if (live.length) tickDmg(live[Math.floor(Math.random() * live.length)], 3, '#c0a060'); }
   const z = zones.find((z) => z.type === 'shrine' && dist(z, h) < 150);
   if (!z || d <= 0) return d;
@@ -1799,7 +1867,7 @@ function ringHit(e) {
 
 // ───── 裝備的畫面 ─────
 function gearLine(h) {
-  const w = gearOf(h).find((id) => GEAR[id].slot === 'weapon');
+  const w = baseOf(gearOf(h).find((id) => GEAR[id].slot === 'weapon'));
   const color = { muramasa: '#c060ff', ruyi: '#ffb040', yata: '#ffe070' }[w] || (w && GEAR[w].own ? GEAR[w].line : '#ff3048');
   return { color, w: w === 'ruyi' ? 1.6 : 1 };
 }
@@ -1872,7 +1940,12 @@ function gearBox(store, done, doneText = '繼續', fixed = []) {
       return `<button class="btn opt gslot" data-h="${hid}" data-s="${sl}">${SLOT[sl]}：${it ? `<b style="color:${it.color}">${it.n}</b><br>${it.d}` : '<span class="muted">空的，點一下裝上</span>'}</button>`; }).join('')}</div>`).join('');
   const fix = fixed.map((f) => `<div class="gear-hero"><b style="color:${HEROES[f.id].color}">${HEROES[f.id].name}</b><span class="muted">（${f.tag || ''}・穿著原本的裝備，不能換）</span>
     ${f.gear.length ? f.gear.filter((id) => GEAR[id]).map((id) => `<p><b style="color:${GEAR[id].color}">${GEAR[id].n}</b>：${GEAR[id].d}</p>`).join('') : '<p class="muted">沒有裝備。</p>'}</div>`).join('');
-  showBox(`<h2>裝備</h2><p class="muted">每人兩格：兵器加強出招，法寶護身（護盾、回血等），可以同時穿。背包 ${store.bag.length} 件。${store.note || ''}點欄位換裝。</p>${rows}${fix}<button class="btn primary wide gdone" style="margin-top:10px">${doneText}</button>`);
+  const junk = gearJunk(store);
+  showBox(`<h2>裝備</h2><p class="muted">每人兩格：兵器加強出招，法寶護身（護盾、回血等），可以同時穿。背包 ${store.bag.length} 件。${store.note || ''}點欄位換裝。</p>${rows}${fix}
+    ${store.toss && junk.length ? `<button class="btn wide gjunk" style="margin-top:10px">丟掉沒穿的白・綠裝（${junk.length} 件）</button>` : ''}
+    <button class="btn primary wide gdone" style="margin-top:10px">${doneText}</button>`);
+  const jb = $('.box .gjunk');
+  if (jb) jb.onclick = () => { for (const id of junk) store.toss(id); store.save(); gearBox(store, done, doneText, fixed); };
   document.querySelectorAll('.box .gslot').forEach((b) => b.onclick = () => gearPickFor(store, b.dataset.h, b.dataset.s, () => gearBox(store, done, doneText, fixed)));
   $('.box .gdone').onclick = () => { store.save(); done(); };
 }
@@ -1914,6 +1987,31 @@ function gearGive(store, id, back) {
     if (h) { store.eq[h] = store.eq[h] || {}; store.eq[h][sl] = id; store.save(); }
     back();
   });
+}
+// 沒人穿的白、綠裝：背包滿了可以一次丟掉
+function gearJunk(store) {
+  const worn = new Set(Object.values(store.eq).flatMap((e) => Object.values(e || {})));
+  return store.bag.filter((id) => GEAR[id] && GEAR[id].base && GEAR[id].tier <= 1 && !worn.has(id));
+}
+// 刷寶的掉落：全部自動收進背包。地上一排掉出來，紫裝、橘裝有光柱和專屬音效；點一件可以直接給人穿
+function gearLoot(store, ids, title, next, fresh = true) {
+  if (!ids.length) return next();
+  if (fresh) for (const id of ids) if (!store.bag.includes(id)) store.bag.push(id);
+  if (fresh) store.save();
+  const worn = (id) => store.heroes.find((h) => Object.values(store.eq[h] || {}).includes(id));
+  const forWho = (it) => it.own ? HEROES[it.own].name + '專屬' : it.kind === '神器' ? '神族能用' : '魔族能用';
+  const best = Math.max(...ids.map((id) => GEAR[id].tier));
+  showBox(`<h2>${title}</h2>
+    <div class="loot-ground${fresh ? '' : ' still'}">${ids.map((id, i) => { const it = GEAR[id]; return `<div class="loot-drop t${it.tier}" style="--c:${it.color};--d:${i * 0.28}s"><i></i><b>${it.icon}</b></div>`; }).join('')}</div>
+    ${best >= 4 ? '<p class="loot-legend">傳說掉落！</p>' : ''}
+    <p class="muted">全部收進背包了（背包 ${store.bag.length} 件，裝備永久保留）。點一件直接給人裝上。</p>
+    ${ids.map((id) => { const it = GEAR[id], o = worn(id); return `<button class="btn opt lget" data-id="${id}" style="border-color:${it.color}">【${SLOT[it.slot]}】<b style="color:${it.color}">${it.n}</b>（${it.rank}・${forWho(it)}）${o ? `<span class="muted">・${HEROES[o].name}穿上了</span>` : ''}<br>${it.d}</button>`; }).join('')}
+    <button class="btn wide lbox" style="margin-top:8px">整理裝備</button><button class="btn primary wide lgo" style="margin-top:8px">繼續</button>`);
+  const again = () => gearLoot(store, ids, title, next, false);
+  document.querySelectorAll('.box .lget').forEach((b) => b.onclick = () => gearGive(store, b.dataset.id, again));
+  $('.box .lbox').onclick = () => gearBox(store, again, '返回');
+  $('.box .lgo').onclick = () => { hideBox(); next(); };
+  if (fresh) ids.forEach((id, i) => setTimeout(() => sfx(['drop', 'drop', 'drop', 'rare', 'legend'][GEAR[id].tier]), 280 * i + 380));
 }
 // 換了裝備，場上的神魔也要更新（例如出招說明、線的樣子）
 function refreshGear() { if (heroes && who >= 0 && !busy) renderSkills(); }
@@ -2893,11 +2991,11 @@ function renderHelp() {
   <p><b>因果債</b>：斬殺、吞掉這類直接把敵人帶走的招，每帶走一個欠 1 點債。債太多，追債人會找上門。</p>
   <p><b>精英、魔王</b>的特性寫在每層開場，也可以點他們看。典獄長每次行動都先甩出的鎖鏈會剪斷直線和自由線，畫圈不受影響。</p>
   <p><b>裝備</b>：每位神魔有兵器、法寶兩格。神族只能用神器，魔族只能用邪物，專屬兵器只有本人能用。精英層打完可以從三件裡選一件，魔王層有機會掉專屬兵器（試玩版第 1 層也會掉一件）。裝備會改變線的畫法，名字上面的小方塊就是身上的裝備。</p>
-  ${Object.values(GEAR).sort((a, b) => b.tier - a.tier).map((it) => `<p><b style="color:${it.color}">${it.n}</b>（${it.rank}・${it.kind}・${SLOT[it.slot]}${it.own ? `・${HEROES[it.own].name}專屬` : ''}）：${it.d}</p>`).join('')}`;
+  ${Object.values(GEAR).filter((it) => !it.base).sort((a, b) => b.tier - a.tier).map((it) => `<p><b style="color:${it.color}">${it.n}</b>（${it.rank}・${it.kind}・${SLOT[it.slot]}${it.own ? `・${HEROES[it.own].name}專屬` : ''}）：${it.d}</p>`).join('')}`;
 }
 window.__s = () => ({ run, heroes, foes, hits, path, chains, who, skillIdx, busy });
 // 測試用：直接觸發倒下、敵人行動、出招
 window.__rl = { fall, setIntent, enemyTurn, newRound, go, apply, freeSouls, soulHits, winFloor, setPath: (pts) => { path = pts; }, foes: () => foes };
 requestAnimationFrame(render);
-return { HEROES, GROWTH, SKILL_LV, TALENT_LV, PICK_LV, FOES, AFFIX, withAffixes, GEAR, SLOT, SIDE, ALL_IDS, start, stop, canUse, gearBox, gearOffer, showBox, hideBox, artImg: (id, h) => artImg(id, h) };
+return { rollItem, regItem, baseOf, gearLoot, TIER, HEROES, GROWTH, SKILL_LV, TALENT_LV, PICK_LV, FOES, AFFIX, withAffixes, GEAR, SLOT, SIDE, ALL_IDS, start, stop, canUse, gearBox, gearOffer, showBox, hideBox, artImg: (id, h) => artImg(id, h) };
 })();

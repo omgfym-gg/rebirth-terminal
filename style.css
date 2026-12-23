@@ -203,3 +203,19 @@ body:has(#battle.active) .sound.corner { display: none; }
 .nature-bar u { position: absolute; top: -5px; width: 8px; height: 20px; margin-left: -4px; background: #ffe070; border: 2px solid #000; }
 .card .bonus { color: #ffe070; }
 .nature-bar u::after { content: '你'; position: absolute; top: 20px; left: 50%; transform: translateX(-50%); font-size: 11px; color: #ffe070; text-decoration: none; }
+
+/* 刷寶掉落：地上一排，紫、橘有光柱 */
+.loot-ground { position: relative; height: 130px; display: flex; justify-content: center; align-items: flex-end; gap: 12px; padding-bottom: 12px; overflow: hidden; border-bottom: 2px solid var(--line); background: linear-gradient(transparent 70%, #1c1428 70%); margin: 6px 0; }
+.loot-drop { position: relative; width: 36px; height: 36px; border: 2px solid var(--c); background: #0b0910; display: flex; align-items: center; justify-content: center; color: var(--c); font-weight: bold; animation: lootFall 0.5s ease-out var(--d) both; }
+.loot-drop b { position: relative; z-index: 1; }
+.loot-drop i { position: absolute; bottom: 50%; left: 50%; width: 12px; margin-left: -6px; height: 0; background: linear-gradient(to top, var(--c), transparent); opacity: 0; pointer-events: none; }
+.loot-drop.t2 i { height: 40px; animation: beamIn 0.4s ease-out calc(var(--d) + 0.45s) forwards; --o: 0.3; }
+.loot-drop.t3 i { height: 80px; animation: beamIn 0.4s ease-out calc(var(--d) + 0.45s) forwards; --o: 0.55; }
+.loot-drop.t4 i { height: 150px; width: 24px; margin-left: -12px; animation: beamIn 0.4s ease-out calc(var(--d) + 0.45s) forwards, beam 1.1s ease-in-out calc(var(--d) + 0.85s) infinite alternate; --o: 0.9; }
+.loot-drop.t4 { box-shadow: 0 0 14px var(--c); }
+.loot-ground.still .loot-drop, .loot-ground.still .loot-drop i { animation-delay: 0s; animation-duration: 0.01s, 1.1s; }
+.loot-legend { color: #ff9a30; font-weight: bold; text-align: center; text-shadow: 0 0 8px #ff9a30; }
+.aff { color: #9fd8ff; }
+@keyframes lootFall { from { transform: translateY(-120px); opacity: 0; } 70% { transform: translateY(5px); opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes beamIn { to { opacity: var(--o); } }
+@keyframes beam { from { opacity: 0.55; transform: scaleX(0.8); } to { opacity: 1; transform: scaleX(1.2); } }
