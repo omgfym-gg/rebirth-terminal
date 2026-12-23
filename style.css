@@ -219,3 +219,8 @@ body:has(#battle.active) .sound.corner { display: none; }
 @keyframes lootFall { from { transform: translateY(-120px); opacity: 0; } 70% { transform: translateY(5px); opacity: 1; } to { transform: none; opacity: 1; } }
 @keyframes beamIn { to { opacity: var(--o); } }
 @keyframes beam { from { opacity: 0.55; transform: scaleX(0.8); } to { opacity: 1; transform: scaleX(1.2); } }
+
+/* 已穿上的標示 */
+.worn { color: #7fe07f; font-weight: bold; }
+.unworn { color: var(--muted); font-size: 13px; }
+.worn-flash { background: #1e3a22; border: 2px solid #7fe07f; color: #b8f5b8; padding: 6px 10px; font-weight: bold; }
