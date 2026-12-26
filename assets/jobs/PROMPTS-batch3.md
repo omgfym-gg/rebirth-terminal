@@ -46,3 +46,17 @@ Row 1: {S1}. Row 2: {S2}. Row 3: {ULT}. Each row is 3 frames: wind-up, action, f
 上傳到 GitHub 分支 claude/project-thread-ad2qvf：
 - assets/jobs/gemini3/<id>/base.png、assets/jobs/gemini3/<id>/skills.png
 - assets/skills/gemini/<id>.png（特效）
+
+## 拿專屬兵器的造型（-ex，base.png + skills.png，同一個對話接著畫）
+
+先上傳這位角色已經畫好的 assets/jobs/gemini3/<id>/base.png 當參考，前綴同上，CHAR 改成「same character as the reference, now holding {WEAPON}（big, glowing, clearly visible in every frame）」。動作列和上面一樣。
+
+| id | WEAPON |
+|---|---|
+| change | a small glowing white jade elixir bottle (the pill of immortality) with silver light, held up in one hand |
+| odin | a glowing blue crystal eye floating above an open palm, with a little spring of light water swirling around it (Mímir's well) |
+| tigergranny | the red floral headscarf now flutters like a cape, glowing orange edges, tiger stripes visible through it |
+| cthulhu | a small black stone idol of a tentacled creature, glowing green, held in one flipper |
+| bloodymary | a large antique gold oval hand mirror glowing red, her pale reflection visible inside |
+
+上傳：assets/jobs/gemini3/<id>-ex/base.png、skills.png
