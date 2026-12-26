@@ -157,10 +157,11 @@ body:has(#battle.active) #app { padding: 6px 8px; }
 .who canvas { height: 30px; }
 .who b { font-size: 15px; }
 .who .who-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.skills { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.skills { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 .sk { padding: 4px; font-size: 11px; line-height: 1.3; text-align: left; }
 .sk b { display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sk .shape { color: var(--gold); }
+.sk .shape { color: var(--gold); white-space: nowrap; }
+.shp { width: 12px; height: 12px; vertical-align: -1px; margin-right: 2px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: miter; }
 .sk.on { border-color: var(--gold); background: #3a3420; }
 .sk.locked { opacity: 0.45; }
 .traits { display: none; }
@@ -219,3 +220,24 @@ body:has(#battle.active) .sound.corner { display: none; }
 @keyframes lootFall { from { transform: translateY(-120px); opacity: 0; } 70% { transform: translateY(5px); opacity: 1; } to { transform: none; opacity: 1; } }
 @keyframes beamIn { to { opacity: var(--o); } }
 @keyframes beam { from { opacity: 0.55; transform: scaleX(0.8); } to { opacity: 1; transform: scaleX(1.2); } }
+
+/* 已穿上的標示 */
+.worn { color: #7fe07f; font-weight: bold; }
+.unworn { color: var(--muted); font-size: 13px; }
+.worn-flash { background: #1e3a22; border: 2px solid #7fe07f; color: #b8f5b8; padding: 6px 10px; font-weight: bold; }
+
+/* 裝備圖示 */
+.gicon { display: inline-block; vertical-align: middle; background-repeat: no-repeat; image-rendering: pixelated; border: 2px solid; background-color: #0b0910; margin-right: 6px; flex: none; }
+.gtext { display: inline-block; min-width: 28px; text-align: center; margin-right: 6px; }
+.gearrow .gicon { float: left; margin: 2px 8px 4px 0; }
+.loot-drop .gicon { border: 0; margin: 0; background-color: transparent; position: relative; z-index: 1; }
+.gear-chip .gicon { border: 0; margin: 0; background-color: transparent; }
+
+/* 裝備圖鑑 */
+.cdx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.cdx { text-align: center; font-size: 10px; line-height: 1.2; }
+.cdx .gicon { margin: 0 auto; display: block; }
+.cdx.off .gicon { filter: grayscale(1) brightness(0.35); }
+.cdx-dots { display: flex; justify-content: center; gap: 3px; margin: 3px 0; }
+.cdx-dots i { width: 8px; height: 8px; display: block; }
+.cdx small { display: block; color: var(--muted, #aaa); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
