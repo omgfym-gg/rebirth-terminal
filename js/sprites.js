@@ -410,6 +410,16 @@ const JOB_ART = {
   'isis-ex': { mark: 'wings', atk: 's1', melee: false, color: '#60a0ff', h: 86, w: {idle: 97, walk: 101, hurt: 95, s1: 126, s2: 109, ult: 120} },
   quetzal: { mark: 'feather', atk: 's1', melee: true, color: '#40d0a0', h: 86, w: {idle: 75, walk: 75, hurt: 81, s1: 101, s2: 106, ult: 89} },
   'quetzal-ex': { mark: 'feather', atk: 's1', melee: true, color: '#40d0a0', h: 86, w: {idle: 91, walk: 91, hurt: 95, s1: 116, s2: 119, ult: 100} },
+  maui: { mark: 'hook', atk: 's1', melee: true, color: '#d08040', h: 86, w: {idle: 49, walk: 50, hurt: 81, s1: 96, s2: 116, ult: 131} },
+  'maui-ex': { mark: 'hook', atk: 's1', melee: true, color: '#d08040', h: 86, w: {idle: 62, walk: 70, hurt: 87, s1: 106, s2: 87, ult: 130} },
+  lucifer: { mark: 'star', atk: 's1', melee: true, color: '#c8a0ff', h: 86, w: {idle: 102, walk: 99, hurt: 106, s1: 116, s2: 103, ult: 132} },
+  'lucifer-ex': { mark: 'star', atk: 's1', melee: true, color: '#c8a0ff', h: 86, w: {idle: 106, walk: 97, hurt: 104, s1: 120, s2: 98, ult: 145} },
+  beelzebub: { mark: 'fly', atk: 's1', melee: false, color: '#a0b040', h: 86, w: {idle: 81, walk: 95, hurt: 87, s1: 128, s2: 127, ult: 108} },
+  'beelzebub-ex': { mark: 'fly', atk: 's1', melee: false, color: '#a0b040', h: 86, w: {idle: 101, walk: 105, hurt: 106, s1: 130, s2: 124, ult: 108} },
+  cerberus: { mark: 'paw', atk: 's1', melee: true, color: '#d04020', h: 86, w: {idle: 82, walk: 85, hurt: 81, s1: 111, s2: 118, ult: 120} },
+  'cerberus-ex': { mark: 'paw', atk: 's1', melee: true, color: '#d04020', h: 86, w: {idle: 82, walk: 84, hurt: 82, s1: 93, s2: 119, ult: 120} },
+  lilith: { mark: 'bat', atk: 's1', melee: true, color: '#d04090', h: 86, w: {idle: 82, walk: 81, hurt: 90, s1: 113, s2: 120, ult: 115} },
+  'lilith-ex': { mark: 'bat', atk: 's1', melee: true, color: '#d04090', h: 86, w: {idle: 111, walk: 112, hurt: 117, s1: 135, s2: 121, ult: 133} },
   // ── 第四批 JOB_ART 完 ──
   // 拿專屬兵器的樣子（裝備專屬兵器時換這套）
   'yuelao-ex': { mark: 'heart', atk: 's1', melee: false, color: '#ff5c8d', h: 82, w: { idle: 48, walk: 60, hurt: 85, s1: 84, s2: 74, ult: 86 } },
