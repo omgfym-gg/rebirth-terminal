@@ -410,6 +410,11 @@ const JOB_ART = {
   'mazu-ex': { mark: 'wave', atk: 's1', melee: false, color: '#ff6a80', h: 82, w: { idle: 71, walk: 71, hurt: 99, s1: 123, s2: 107, ult: 116 } },
   'yama-ex': { mark: 'book', atk: 's1', melee: false, color: '#8a70ff', h: 82, w: { idle: 115, walk: 107, hurt: 122, s1: 135, s2: 146, ult: 138 } },
   'kuchisake-ex': { mark: 'scissors', atk: 's1', melee: true, color: '#f06070', h: 82, w: { idle: 94, walk: 95, hurt: 111, s1: 102, s2: 99, ult: 143 } },
+  'change-ex': { mark: 'moon', atk: 's1', melee: false, color: '#c8d4ff', h: 84, w: { idle: 81, walk: 82, hurt: 93, s1: 108, s2: 82, ult: 100 } },
+  'odin-ex': { mark: 'raven', atk: 's1', melee: false, color: '#8fb0e8', h: 84, w: { idle: 68, walk: 73, hurt: 79, s1: 119, s2: 101, ult: 84 } },
+  'tigergranny-ex': { mark: 'claw', atk: 's1', melee: true, color: '#e8923a', h: 84, w: { idle: 89, walk: 92, hurt: 95, s1: 114, s2: 118, ult: 132 } },
+  'cthulhu-ex': { mark: 'tentacle', atk: 's1', melee: true, color: '#3fb8a0', h: 84, w: { idle: 90, walk: 93, hurt: 95, s1: 111, s2: 113, ult: 114 } },
+  'bloodymary-ex': { mark: 'mirror', atk: 's1', melee: false, color: '#e03a5a', h: 84, w: { idle: 98, walk: 100, hurt: 105, s1: 122, s2: 81, ult: 125 } },
 };
 for (const [id, j] of Object.entries(JOB_ART)) {
   const sheet = (n) => [n + '.png', j.w[n], j.h];
