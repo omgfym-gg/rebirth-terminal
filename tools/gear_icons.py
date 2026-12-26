@@ -12,6 +12,8 @@ SHEETS = [
     (3, 3, 'ex_guangong ex_yuelao ex_yukionna ex_brigid ex_tudigong ex_hermes ex_dagda ex_hanako ex_anubis'),
     (3, 3, 'ex_hachi ex_medusa ex_horusshadow ex_redgirl ex_wukong ex_houyi ex_mazu ex_yama ex_kuchisake'),
 ]
+# 第三批角色的專屬兵器（另外一張圖，檔名 gear-b3.png）
+SHEETS.append((3, 2, 'ex_change ex_odin ex_tigergranny ex_cthulhu ex_bloodymary', 'b3'))
 S, COLS = 48, 8
 
 
@@ -24,8 +26,8 @@ def key_out(a):
 
 
 ids, tiles = [], []
-for n, (cols, rows, names) in enumerate(SHEETS, 1):
-    im = np.array(Image.open(f'assets/gear/gemini/gear-{n}.png').convert('RGB'))
+for n, (cols, rows, names, *f) in enumerate(SHEETS, 1):
+    im = np.array(Image.open(f'assets/gear/gemini/gear-{f[0] if f else n}.png').convert('RGB'))
     h, w = im.shape[:2]
     rgba = key_out(im)
     for k, name in enumerate(names.split()):
