@@ -60,3 +60,15 @@ Row 1: {S1}. Row 2: {S2}. Row 3: {ULT}. Each row is 3 frames: wind-up, action, f
 | bloodymary | a large antique gold oval hand mirror glowing red, her pale reflection visible inside |
 
 上傳：assets/jobs/gemini3/<id>-ex/base.png、skills.png
+
+## 專屬兵器圖示（gear-8.png，3 欄 × 2 列，最後一格留空洋紅）
+
+開頭用 /mnt/project-files/art/裝備圖示繪圖清單.md 的共通提示詞，{格數} = 6，接著：
+1. 不死藥（small white jade elixir bottle of immortality with a glowing silver pill, moon sparkle）
+2. 密米爾之泉的眼睛（a single glowing blue eye floating over a small stone well of shining water, Norse runes）
+3. 花布頭巾（old granny's red floral cloth headscarf, knotted, with orange tiger ears poking out）
+4. 拉萊耶的神像（small black stone idol of a squatting tentacle-headed winged creature, eerie green glow）
+5. 古董手鏡（antique gold oval hand mirror, cracked glass with a red glow and a pale face inside）
+6. (empty magenta cell)
+
+存成 assets/gear/gemini/gear-8.png，tools/gear_icons.py 加一行 (3, 2, 'ex_change ex_odin ex_tigergranny ex_cthulhu ex_bloodymary')。
