@@ -1,5 +1,5 @@
-"""把 Gemini 畫的 6 張裝備格子圖（洋紅底）切成 48×48 圖示，拼成 assets/gear/icons.png。
-用法：python3 tools/gear_icons.py（讀 assets/gear/gemini/gear-1..6.png）"""
+"""把 Gemini 畫的 7 張裝備格子圖（洋紅底）切成 48×48 圖示，拼成 assets/gear/icons.png。
+用法：python3 tools/gear_icons.py（讀 assets/gear/gemini/gear-1..7.png）"""
 import json
 import numpy as np
 from PIL import Image
@@ -11,6 +11,7 @@ SHEETS = [
     (4, 3, 'blackcat paperman skullbeads wara monkeypaw faust dracula pandora gloryhand solomon'),
     (3, 3, 'ex_guangong ex_yuelao ex_yukionna ex_brigid ex_tudigong ex_hermes ex_dagda ex_hanako ex_anubis'),
     (3, 3, 'ex_hachi ex_medusa ex_horusshadow ex_redgirl ex_wukong ex_houyi ex_mazu ex_yama ex_kuchisake'),
+    (4, 2, 'daopao huxinjing yemingzhu shroud mummywrap wolfpelt hopediamond'),
 ]
 # 第三批角色的專屬兵器（另外一張圖，檔名 gear-b3.png）
 SHEETS.append((3, 2, 'ex_change ex_odin ex_tigergranny ex_cthulhu ex_bloodymary', 'b3'))
