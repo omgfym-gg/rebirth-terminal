@@ -15,6 +15,9 @@ SHEETS = [
 ]
 # 第三批角色的專屬兵器（另外一張圖，檔名 gear-b3.png）
 SHEETS.append((3, 2, 'ex_change ex_odin ex_tigergranny ex_cthulhu ex_bloodymary', 'b3'))
+# 2026-12-26 新增的 16 件衣甲・飾品・法寶（gear-8 神器、gear-9 邪物）
+SHEETS.append((4, 2, 'rattan magatama dingfeng achilles jingping brisingamen goldmail grail', '8'))
+SHEETS.append((4, 2, 'voodoo jiangshi tarot soulbanner headless fangs reaper deadbook', '9'))
 S, COLS = 48, 8
 
 

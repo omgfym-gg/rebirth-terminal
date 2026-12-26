@@ -1701,6 +1701,22 @@ const GEAR = {
     d: '夜裡自己會發光的寶珠：墨水 +15%，每輪開始回 2 生命。' },
   nuwa: { n: '女媧石', kind: '神器', slot: 'charm', tier: 4, icon: '媧', from: '中華上古傳說', st: { regen: 5, shield: 5 },
     d: '女媧補天剩下的五色石：每輪開始回 5 生命、得 5 護盾。' },
+  rattan: { n: '藤甲', kind: '神器', slot: 'armor', tier: 1, icon: '藤', from: '三國演義', st: { shield: 4 },
+    d: '油浸過的藤條編成，刀箭不入：每輪開始得 4 護盾。' },
+  magatama: { n: '八尺瓊勾玉', kind: '神器', slot: 'trinket', tier: 2, icon: '勾', from: '日本神話', st: { crit: 0.08 },
+    d: '日本三神器之一的勾玉：8% 機率爆擊（那一下傷害 ×2）。' },
+  dingfeng: { n: '定風珠', kind: '神器', slot: 'charm', tier: 2, icon: '風', from: '西遊記', st: { shield: 3, ink: 0.1 },
+    d: '靈吉菩薩的寶珠，芭蕉扇也搧不動：每輪開始得 3 護盾，墨水 +10%。' },
+  achilles: { n: '阿基里斯的戰甲', kind: '神器', slot: 'armor', tier: 3, icon: '甲', from: '希臘神話', st: { shield: 5, thorns: 3 },
+    d: '火神赫菲斯托斯打造的戰甲：每輪開始得 5 護盾，每次受傷隨機一個敵人受 3 傷害。' },
+  jingping: { n: '觀音淨瓶', kind: '神器', slot: 'trinket', tier: 3, icon: '瓶', from: '佛教傳說', st: { regen: 3, killHeal: 2 },
+    d: '插著柳枝的甘露瓶：每輪開始回 3 生命，每打倒一個敵人自己回 2 生命。' },
+  brisingamen: { n: '布里希嘉曼', kind: '神器', slot: 'trinket', tier: 3, icon: '鍊', from: '北歐神話', st: { ink: 0.2, dmg: 1 },
+    d: '女神芙蕾雅的黃金項鍊：墨水 +20%，每一下 +1 傷害。' },
+  goldmail: { n: '鎖子黃金甲', kind: '神器', slot: 'armor', tier: 4, icon: '金', from: '西遊記', st: { shield: 6, dmg: 2 },
+    d: '悟空從龍王那裡要來的黃金甲：每輪開始得 6 護盾，每一下 +2 傷害。' },
+  grail: { n: '聖杯', kind: '神器', slot: 'charm', tier: 4, icon: '杯', from: '亞瑟王傳說', st: { regen: 5, leech: 0.1 },
+    d: '騎士們追尋的聖杯：每輪開始回 5 生命，打出的傷害吸回 10% 生命。' },
   // ── 邪物・兵器 ──
   boneknife: { n: '骨刀', kind: '邪物', slot: 'weapon', tier: 0, icon: '骨', from: '民間怪談', st: { dmg: 1 },
     d: '用不知道誰的骨頭磨成的刀：每一下 +1 傷害。' },
@@ -1749,6 +1765,22 @@ const GEAR = {
     d: '月圓夜剝下的狼皮：每輪開始得 3 護盾，每次受傷隨機一個敵人受 3 傷害。' },
   hopediamond: { n: '希望之鑽', kind: '邪物', slot: 'trinket', tier: 2, icon: '鑽', from: '美國詛咒傳說', st: { dmg: 2 },
     d: '戴過的人都沒有好下場的藍色鑽石：每一下 +2 傷害。代價：每輪開始扣 1 生命。', roundCost: 1 },
+  voodoo: { n: '巫毒娃娃', kind: '邪物', slot: 'trinket', tier: 1, icon: '偶', from: '海地巫毒', st: { dmg: 1, thorns: 2 },
+    d: '插滿針的布娃娃：每一下 +1 傷害，每次受傷隨機一個敵人受 2 傷害。' },
+  jiangshi: { n: '殭屍的清朝官服', kind: '邪物', slot: 'armor', tier: 1, icon: '殭', from: '民間怪談', st: { shield: 2, thorns: 2 },
+    d: '額頭還貼著黃符的官服：每輪開始得 2 護盾，每次受傷隨機一個敵人受 2 傷害。' },
+  tarot: { n: '死神塔羅牌', kind: '邪物', slot: 'trinket', tier: 2, icon: '牌', from: '歐洲占卜', st: { crit: 0.1 },
+    d: '第十三號牌，抽到的人要倒楣：10% 機率爆擊（那一下傷害 ×2）。' },
+  soulbanner: { n: '招魂幡', kind: '邪物', slot: 'charm', tier: 2, icon: '幡', from: '民間習俗', st: { killHeal: 3, regen: 1 },
+    d: '把孤魂野鬼招回來的白幡：每打倒一個敵人自己回 3 生命，每輪開始回 1 生命。' },
+  headless: { n: '無頭騎士的鎧甲', kind: '邪物', slot: 'armor', tier: 3, icon: '騎', from: '愛爾蘭傳說', st: { shield: 6, elite: 0.15 },
+    d: '騎著黑馬找頭的騎士穿的黑甲：每輪開始得 6 護盾，打精英、魔王傷害 +15%。' },
+  fangs: { n: '吸血鬼獠牙項鍊', kind: '邪物', slot: 'trinket', tier: 3, icon: '牙', from: '吸血鬼傳說', st: { leech: 0.15 },
+    d: '拔下來串成的獠牙：打出的傷害吸回 15% 生命。' },
+  reaper: { n: '死神的黑袍', kind: '邪物', slot: 'armor', tier: 4, icon: '袍', from: '歐洲傳說', st: { shield: 4, xboom: 8, killHeal: 3 },
+    d: '收割靈魂的黑袍：每輪開始得 4 護盾，紅線交會時爆炸、附近敵人受 8 傷害，每打倒一個敵人自己回 3 生命。' },
+  deadbook: { n: '死者之書', kind: '邪物', slot: 'charm', tier: 4, icon: '書', from: '埃及神話', st: { ink: 0.3, dmg: 3 },
+    d: '寫滿通往冥界咒語的莎草紙卷：墨水 +30%，每一下 +3 傷害。代價：每輪開始扣 1 生命。', roundCost: 1 },
   // 另外 10 位的專屬兵器
   ex_brigid: { n: '布麗姬的聖火', kind: '神器', slot: 'weapon', own: 'brigid', icon: '火', color: '#ff8a30', from: '凱爾特神話',
     d: '聖火之路：布麗姬直線、自由線畫過的地方燒一輪。敵人走過火路去攻擊，會燃燒 2 輪。' },
@@ -2136,8 +2168,8 @@ function gearDrawZones(now) {
   }
 }
 // 裝備圖示：assets/gear/icons.png，每格 48px、一列 8 格（tools/gear_icons.py 從 Gemini 畫的圖切出來）
-const ICON_IX = {"peachwood":0,"coinsword":1,"bronze":2,"zhaoyao":3,"ruyi":4,"kusanagi":5,"vajra":6,"yata":7,"qiankun":8,"mjolnir":9,"gungnir":10,"xuanyuan":11,"pingan":12,"incense":13,"jadepei":14,"bell":15,"peach":16,"goldbell":17,"aegis":18,"hagoromo":19,"nuwa":20,"boneknife":21,"coffinnail":22,"soulscythe":23,"lantern":24,"tsuchigumo":25,"kitsunebi":26,"muramasa":27,"tyrfing":28,"chiyou":29,"blackcat":30,"paperman":31,"skullbeads":32,"wara":33,"monkeypaw":34,"faust":35,"dracula":36,"pandora":37,"gloryhand":38,"solomon":39,"ex_guangong":40,"ex_yuelao":41,"ex_yukionna":42,"ex_brigid":43,"ex_tudigong":44,"ex_hermes":45,"ex_dagda":46,"ex_hanako":47,"ex_anubis":48,"ex_hachi":49,"ex_medusa":50,"ex_horusshadow":51,"ex_redgirl":52,"ex_wukong":53,"ex_houyi":54,"ex_mazu":55,"ex_yama":56,"ex_kuchisake":57,"daopao":58,"huxinjing":59,"yemingzhu":60,"shroud":61,"mummywrap":62,"wolfpelt":63,"hopediamond":64,"ex_change":65,"ex_odin":66,"ex_tigergranny":67,"ex_cthulhu":68,"ex_bloodymary":69};
-const ICON_SRC = 'assets/gear/icons.png?v=3';
+const ICON_IX = {"peachwood":0,"coinsword":1,"bronze":2,"zhaoyao":3,"ruyi":4,"kusanagi":5,"vajra":6,"yata":7,"qiankun":8,"mjolnir":9,"gungnir":10,"xuanyuan":11,"pingan":12,"incense":13,"jadepei":14,"bell":15,"peach":16,"goldbell":17,"aegis":18,"hagoromo":19,"nuwa":20,"boneknife":21,"coffinnail":22,"soulscythe":23,"lantern":24,"tsuchigumo":25,"kitsunebi":26,"muramasa":27,"tyrfing":28,"chiyou":29,"blackcat":30,"paperman":31,"skullbeads":32,"wara":33,"monkeypaw":34,"faust":35,"dracula":36,"pandora":37,"gloryhand":38,"solomon":39,"ex_guangong":40,"ex_yuelao":41,"ex_yukionna":42,"ex_brigid":43,"ex_tudigong":44,"ex_hermes":45,"ex_dagda":46,"ex_hanako":47,"ex_anubis":48,"ex_hachi":49,"ex_medusa":50,"ex_horusshadow":51,"ex_redgirl":52,"ex_wukong":53,"ex_houyi":54,"ex_mazu":55,"ex_yama":56,"ex_kuchisake":57,"daopao":58,"huxinjing":59,"yemingzhu":60,"shroud":61,"mummywrap":62,"wolfpelt":63,"hopediamond":64,"ex_change":65,"ex_odin":66,"ex_tigergranny":67,"ex_cthulhu":68,"ex_bloodymary":69,"rattan":70,"magatama":71,"dingfeng":72,"achilles":73,"jingping":74,"brisingamen":75,"goldmail":76,"grail":77,"voodoo":78,"jiangshi":79,"tarot":80,"soulbanner":81,"headless":82,"fangs":83,"reaper":84,"deadbook":85};
+const ICON_SRC = 'assets/gear/icons.png?v=4';
 const iconImg = Object.assign(new Image(), { src: (window.EMBED && EMBED['assets/gear/icons.png']) || ICON_SRC });
 // HTML 用：px 是顯示大小；沒有圖的（不認得的原型）退回原本的字
 function gicon(id, px = 32) {
