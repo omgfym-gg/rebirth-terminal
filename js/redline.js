@@ -426,6 +426,324 @@ const HEROES = {
         run: (en) => en.map((u) => ({ u, dmg: u.fear ? 20 : 14 })) },
     ],
   },
+  // ───── 第四批：神族十位、魔族十位 ─────
+  caishen: {
+    name: '財神', faith: '神', hp: 46, color: '#ffd040', role: '撒錢爆發', res: ['財氣', 10],
+    passive: { n: '招財進寶', d: '財神每打中敵人一下，財氣 +1；每打倒一個敵人，財氣再 +2（最多 10，頭上顯示「財」），一整世累積。天降橫財會用掉全部財氣。' },
+    talent: { n: '發紅包', d: '隊友的線穿過財神（或穿過他這回合留下的線），畫線的那位隊友收到紅包：得到「財氣」那麼多的護盾（最少 4）。' },
+    onHit: (h) => addRes(h, 1),
+    onKill: (h) => addRes(h, 2 + (wears(h, 'ex_caishen') ? 1 : 0)),
+    talentFx: (t, c) => apply({ u: c.h, shield: Math.max(4, t.res) }),
+    skills: [
+      { name: '金錢鏢', xc: { d: '財氣 +1', fx: (res, n, h) => [...res, { u: h, res: n }] }, shape: 'line', len: 600, anim: 's1', desc: '一串銅錢像飛鏢射出去：直線上的敵人各受 6 傷害。',
+        run: (en) => en.map((u) => ({ u, dmg: 6 })) },
+      { name: '元寶砸頂', shape: 'tap', max: 2, len: 1, cd: 1, anim: 's2', desc: '從天上砸下金元寶：點最多 2 個敵人，各受 8 傷害；生命不到一半的改受 12。',
+        run: (en) => en.map((u) => ({ u, dmg: u.hp < u.maxHp / 2 ? 12 : 8 })) },
+      { name: '天降橫財', shape: 'circle', len: 700, cd: 3, anim: 'ult', spendRes: true, desc: '金幣像下雨一樣落下：圈住的敵人各受 6 傷害、每點財氣多 2；全隊各得「財氣」那麼多的護盾。用掉全部財氣。',
+        run: (en, al, h) => [...en.map((u) => ({ u, dmg: 6 + 2 * h.res })), ...(h.res ? heroes.filter((u) => !u.dead).map((u) => ({ u, shield: h.res })) : [])] },
+    ],
+  },
+  zeus: {
+    name: '宙斯', faith: '神', hp: 44, color: '#80c8ff', role: '連鎖雷擊',
+    passive: { n: '雷霆', d: '宙斯每一招打完，雷電再跳到離最後一個目標最近、這招沒打到的敵人身上，4 傷害。' },
+    talent: { n: '眾神之父', d: '隊友的線穿過宙斯（或穿過他這回合留下的線），一道雷劈在那條線打到的第一個敵人身上，8 傷害。' },
+    post: (h, res) => {
+      const hit = res.filter((s) => s.dmg && s.u.side === 'enemy' && !s.cross).map((s) => s.u);
+      if (!hit.length) return res;
+      let from = hit[hit.length - 1]; const out = [...res];
+      for (let i = 0; i < (h.jumpN || 1) + (wears(h, 'ex_zeus') ? 1 : 0); i++) {
+        const t = foes.filter((e) => !e.dead && !hit.includes(e)).sort((a, b) => dist(a, from) - dist(b, from))[0];
+        if (!t) break;
+        out.push({ u: t, dmg: h.jumpD || 4, chain: true }); hit.push(t); from = t;
+      }
+      return out;
+    },
+    talentFx: (t, c) => { const e = c.en[0]; if (e) setTimeout(() => { float(e, '天雷', '#80c8ff', 18); apply({ u: e, dmg: 8, shared: true }); }, 200); },
+    skills: [
+      { name: '雷霆投擲', xc: { d: '每一下 +2 傷害', fx: (res, n) => res.map((s) => (s.dmg ? { ...s, dmg: s.dmg + 2 * n } : s)) }, shape: 'line', len: 640, anim: 's1', desc: '把雷霆當標槍擲出去：直線上的敵人各受 7 傷害。',
+        run: (en) => en.map((u) => ({ u, dmg: 7 })) },
+      { name: '閃電連鎖', shape: 'tap', max: 4, len: 1, cd: 1, anim: 's2', desc: '閃電在敵人之間彈來彈去：點最多 4 個敵人，傷害 4、5、6、7，越後面越痛。',
+        run: (en) => en.map((u, i) => ({ u, dmg: 4 + i })) },
+      { name: '天罰雷暴', shape: 'circle', len: 700, cd: 3, anim: 'ult', desc: '奧林帕斯降下雷暴：圈住的敵人各受 11 傷害，一般敵人麻痺（下次不能行動）。',
+        run: (en) => en.map((u) => ({ u, dmg: 11, sleep: '麻痺' })) },
+    ],
+  },
+  athena: {
+    name: '雅典娜', faith: '神', hp: 52, color: '#c0c8e0', role: '盾衛與看穿',
+    passive: { n: '智慧女神', d: '雅典娜給隊友的每一層護盾多 3。' },
+    talent: { n: '貓頭鷹', d: '隊友的線穿過雅典娜（或穿過她這回合留下的線），貓頭鷹飛出去：那條線打到的敵人現出原形（到下一輪為止，受到每一下攻擊 +3），畫線的那位隊友得 5 護盾。' },
+    mod: (h, s) => (s.shield && s.u.side === 'ally' ? { ...s, shield: s.shield + (h.wiseB || 3) + (wears(h, 'ex_athena') ? 3 : 0) } : s),
+    talentFx: (t, c) => { for (const e of c.en) if (!e.dead) apply({ u: e, expose: true }); apply({ u: c.h, shield: 5 }); },
+    skills: [
+      { name: '長槍突刺', shape: 'dash', len: 340, melee: true, anim: 's1', desc: '舉盾衝上去刺第一個敵人 9 傷害，雅典娜自己得 4 護盾。',
+        run: (en, al, h) => [...firstEnemy(en).map((u) => ({ u, dmg: 9 })), ...(en.length ? [{ u: h, shield: 4 }] : [])] },
+      { name: '神盾陣', shape: 'circle', len: 700, cd: 1, anim: 's2', desc: '舉起神盾，盾上的蛇髮頭像瞪過去：圈住的隊友各得 6 護盾，圈住的敵人各受 3 傷害並恐懼。',
+        run: (en, al) => [...al.map((u) => ({ u, shield: 6 })), ...en.map((u) => ({ u, dmg: 3, fear: true }))] },
+      { name: '戰神之矛', shape: 'line', len: 620, cd: 3, wide: true, anim: 'ult', desc: '智慧與戰爭的長矛一擲（判定特別寬）：直線上的敵人各受 12 傷害，現出原形或恐懼中的再多 6。',
+        run: (en) => en.map((u) => ({ u, dmg: u.exposed || u.fear ? 18 : 12 })) },
+    ],
+  },
+  apollo: {
+    name: '阿波羅', faith: '神', hp: 42, color: '#ffb030', role: '日光射手與治療',
+    passive: { n: '醫神之父', d: '阿波羅每打中敵人一下，生命比例最低的隊友回 2 生命。' },
+    talent: { n: '繆思', d: '隊友的線穿過阿波羅（或穿過他這回合留下的線），畫線的那位隊友回 6 生命，那條線打到的敵人燃燒 1 輪。' },
+    onHit: () => { const t = heroes.filter((u) => !u.dead).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]; const h = hero(); if (t) setTimeout(() => apply({ u: t, heal: (h.medic || 2) + (wears(h, 'ex_apollo') ? 2 : 0) }), 140); },
+    talentFx: (t, c) => { apply({ u: c.h, heal: 6 }); for (const e of c.en) addBurn(e, 1); },
+    skills: [
+      { name: '太陽神箭', xc: { d: '每一下 +2 傷害', fx: (res, n) => res.map((s) => (s.dmg ? { ...s, dmg: s.dmg + 2 * n } : s)) }, shape: 'line', len: 660, anim: 's1', desc: '銀弓射出金色的箭：直線上的敵人各受 6 傷害、燃燒 1 輪。',
+        run: (en) => en.map((u) => ({ u, dmg: 6, burn: 1 })) },
+      { name: '七弦琴音', shape: 'circle', len: 700, cd: 1, anim: 's2', desc: '彈起七弦琴：圈住的隊友各回 7 生命，圈住的敵人各受 3 傷害。',
+        run: (en, al) => [...al.map((u) => ({ u, heal: 7 })), ...en.map((u) => ({ u, dmg: 3 }))] },
+      { name: '日輪戰車', shape: 'free', len: 1000, cd: 3, melee: true, anim: 'ult', desc: '駕著太陽馬車衝過天空：經過的敵人各受 9 傷害、燃燒 2 輪；經過的隊友各回 6 生命。',
+        run: (en, al) => [...en.map((u) => ({ u, dmg: 9, burn: 2 })), ...al.map((u) => ({ u, heal: 6 }))] },
+    ],
+  },
+  poseidon: {
+    name: '波塞頓', faith: '神', hp: 54, color: '#3090e0', role: '浪潮橫掃',
+    passive: { n: '大海嘯', d: '波塞頓一招打到的敵人越多越痛：每多一個敵人，每一下 +1。' },
+    talent: { n: '撼地者', d: '隊友的線穿過波塞頓（或穿過他這回合留下的線），地面震動：那條線打到的敵人各受 4 傷害。' },
+    post: (h, res) => { const n = new Set(res.filter((s) => s.dmg && s.u.side === 'enemy' && !s.cross).map((s) => s.u)).size; const k = (h.waveK || 1) + (wears(h, 'ex_poseidon') ? 1 : 0); return n > 1 ? res.map((s) => (s.dmg && s.u.side === 'enemy' && !s.cross ? { ...s, dmg: s.dmg + k * (n - 1) } : s)) : res; },
+    talentFx: (t, c) => { for (const e of c.en) setTimeout(() => apply({ u: e, dmg: 4, shared: true }), 200); },
+    skills: [
+      { name: '三叉突刺', shape: 'line', len: 420, melee: true, wide: true, anim: 's1', desc: '三叉戟往前一捅（判定特別寬）：直線上的敵人各受 7 傷害。',
+        run: (en) => en.map((u) => ({ u, dmg: 7 })) },
+      { name: '怒濤', xc: { d: '每個敵人多疊 1 層冰霜', fx: (res, n) => res.map((s) => (s.frost ? { ...s, frost: s.frost + n } : s)) }, shape: 'circle', len: 700, cd: 1, anim: 's2', desc: '捲起一圈冰冷的海浪：圈住的敵人各受 4 傷害、冰霜 1 層。',
+        run: (en) => en.map((u) => ({ u, dmg: 4, frost: 1 })) },
+      { name: '撼地海嘯', shape: 'free', len: 1000, cd: 3, anim: 'ult', desc: '大浪沿著線拍過去：經過的敵人各受 9 傷害，恐懼。',
+        run: (en) => en.map((u) => ({ u, dmg: 9, fear: true })) },
+    ],
+  },
+  guanyin: {
+    name: '觀音', faith: '神', hp: 44, color: '#a0f0d0', role: '甘露治療',
+    passive: { n: '大慈大悲', d: '觀音的治療補滿之後多出來的部分，變成同樣多的護盾。' },
+    talent: { n: '楊柳甘露', d: '隊友的線穿過觀音（或穿過她這回合留下的線），觀音灑一滴甘露：畫線的那位隊友回 8 生命。' },
+    mod: (h, s) => { if (!s.heal || s.u.side !== 'ally') return s; const over = s.heal - (s.u.maxHp - s.u.hp); return over > 0 ? { ...s, shield: (s.shield || 0) + Math.round(over * (wears(h, 'ex_guanyin') ? 2 : 1)) } : s; },
+    talentFx: (t, c) => apply({ u: c.h, heal: 8 }),
+    skills: [
+      { name: '楊柳淨水', xc: { d: '每位隊友多回 3 生命', fx: (res, n) => res.map((s) => (s.heal ? { ...s, heal: s.heal + 3 * n } : s)) }, shape: 'free', len: 820, anim: 's1', desc: '楊柳枝沾淨瓶的水灑過去：經過的隊友各回 7 生命，經過的敵人各受 4 傷害。',
+        run: (en, al) => [...al.map((u) => ({ u, heal: 7 })), ...en.map((u) => ({ u, dmg: 4 }))] },
+      { name: '蓮台護身', shape: 'tap', max: 2, any: true, len: 1, cd: 1, anim: 's2', desc: '腳下開出蓮花：點最多 2 個目標，隊友各得 9 護盾，敵人各受 5 傷害並恐懼。',
+        run: (en, al) => [...al.map((u) => ({ u, shield: 9 })), ...en.map((u) => ({ u, dmg: 5, fear: true }))] },
+      { name: '千手千眼', shape: 'circle', len: 700, cd: 3, anim: 'ult', desc: '千隻手一起伸出來：全隊各回 12 生命；圈住的敵人各受 8 傷害。',
+        run: (en) => [...heroes.filter((u) => !u.dead).map((u) => ({ u, heal: 12 })), ...en.map((u) => ({ u, dmg: 8 }))] },
+    ],
+  },
+  ra: {
+    name: '拉', faith: '神', hp: 46, color: '#ff7020', role: '晝夜烈日',
+    passive: { n: '太陽船', d: '太陽船白天在天上、晚上在冥河。單數輪是白天：拉的每一下 +4。雙數輪是黑夜：拉打中的敵人燃燒 1 輪。' },
+    talent: { n: '拉之眼', d: '隊友的線穿過拉（或穿過他這回合留下的線），那條線打到、正在燃燒的敵人各受 6 傷害。' },
+    mod: (h, s) => (s.dmg && s.u.side === 'enemy' && run.rnd % 2 === 1 ? { ...s, dmg: s.dmg + (h.dayB || 4) + (wears(h, 'ex_ra') ? 2 : 0) } : s),
+    onHit: (h, s) => { if (run.rnd % 2 === 0) addBurn(s.u, 1 + (wears(h, 'ex_ra') ? 1 : 0)); },
+    talentFx: (t, c) => { for (const e of c.en) if (e.burn) setTimeout(() => apply({ u: e, dmg: 6, shared: true }), 200); },
+    skills: [
+      { name: '日輪光束', shape: 'line', len: 620, anim: 's1', desc: '頭上的日輪射出光束：直線上的敵人各受 7 傷害。',
+        run: (en) => en.map((u) => ({ u, dmg: 7 })) },
+      { name: '烈日圓盤', xc: { d: '燃燒多 1 輪', fx: (res, n) => res.map((s) => (s.burn ? { ...s, burn: s.burn + n } : s)) }, shape: 'circle', len: 700, cd: 1, anim: 's2', desc: '把太陽圓盤放到地上：圈住的敵人各受 4 傷害、燃燒 2 輪。',
+        run: (en) => en.map((u) => ({ u, dmg: 4, burn: 2 })) },
+      { name: '夜航冥河', shape: 'free', len: 1000, cd: 3, anim: 'ult', desc: '太陽船在冥河上開過去：經過的敵人各受 10 傷害，正在燃燒的再多 8。',
+        run: (en) => en.map((u) => ({ u, dmg: u.burn ? 18 : 10 })) },
+    ],
+  },
+  isis: {
+    name: '伊西斯', faith: '神', hp: 42, color: '#60a0ff', role: '復活與守護',
+    passive: { n: '生命之符', d: '伊西斯救回倒下的隊友，回滿生命並得 8 護盾（平常只回一半）。每輪開始，生命比例最低的隊友得 4 護盾。' },
+    talent: { n: '展翼', d: '隊友的線穿過伊西斯（或穿過她這回合留下的線），伊西斯張開翅膀：畫線的那位隊友回 5 生命、得 5 護盾。' },
+    saveHp: (h, u) => u.maxHp,
+    onSave: (h, u) => apply({ u, shield: 8 + (wears(h, 'ex_isis') ? 6 : 0) }),
+    round: (h) => { if (h.dead) return; const t = heroes.filter((u) => !u.dead).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]; if (t) apply({ u: t, shield: h.wingS || 4 }); },
+    talentFx: (t, c) => apply({ u: c.h, heal: 5, shield: 5 }),
+    skills: [
+      { name: '魔法之言', shape: 'tap', max: 3, any: true, len: 1, anim: 's1', desc: '念出真名的咒語：點最多 3 個目標，敵人各受 5 傷害，隊友各回 5 生命。',
+        run: (en, al) => [...en.map((u) => ({ u, dmg: 5 })), ...al.map((u) => ({ u, heal: 5 }))] },
+      { name: '翼之庇護', shape: 'circle', len: 700, cd: 1, anim: 's2', desc: '張開翅膀護住大家：圈住的隊友各得 7 護盾，圈住的敵人各受 3 傷害。',
+        run: (en, al) => [...al.map((u) => ({ u, shield: 7 })), ...en.map((u) => ({ u, dmg: 3 }))] },
+      { name: '重組之術', shape: 'free', len: 1000, cd: 3, anim: 'ult', desc: '當年把歐西里斯一塊一塊拼回來的法術：經過的隊友各回 14 生命，經過的敵人各受 8 傷害。（線經過靈魂照樣能救人）',
+        run: (en, al) => [...al.map((u) => ({ u, heal: 14 })), ...en.map((u) => ({ u, dmg: 8 }))] },
+    ],
+  },
+  quetzal: {
+    name: '羽蛇神', faith: '神', hp: 46, color: '#40d0a0', role: '穿隊友加成',
+    passive: { n: '羽蛇', d: '羽蛇神的線每穿過一位隊友，那位隊友回 4 生命，這一招打敵人的每一下也 +1。' },
+    talent: { n: '晨星', d: '隊友的線穿過羽蛇神（或穿過他這回合留下的線），畫線的那位隊友回 5 生命，那條線打到的敵人各受 3 傷害。' },
+    post: (h, res) => { const n = new Set(hits.filter((u) => u.side === 'ally' && u !== h && !u.dead)).size; if (!n) return res; const k = n * ((h.featherK || 1) + (wears(h, 'ex_quetzal') ? 1 : 0)); return [...res.map((s) => (s.dmg && s.u.side === 'enemy' && !s.cross ? { ...s, dmg: s.dmg + k } : s)), ...[...new Set(hits.filter((u) => u.side === 'ally' && u !== h && !u.dead))].map((u) => ({ u, heal: 4 }))]; },
+    talentFx: (t, c) => { apply({ u: c.h, heal: 5 }); for (const e of c.en) setTimeout(() => apply({ u: e, dmg: 3, shared: true }), 200); },
+    skills: [
+      { name: '羽蛇盤繞', shape: 'free', len: 900, melee: true, anim: 's1', desc: '長著羽毛的大蛇一路盤過去：經過的敵人各受 5 傷害。',
+        run: (en) => en.map((u) => ({ u, dmg: 5 })) },
+      { name: '風之息', xc: { d: '每個敵人多受 2 傷害', fx: (res, n) => res.map((s) => (s.dmg ? { ...s, dmg: s.dmg + 2 * n } : s)) }, shape: 'circle', len: 700, cd: 1, anim: 's2', desc: '吹出一陣旋風：圈住的敵人各受 4 傷害並恐懼，圈住的隊友各得 5 護盾。',
+        run: (en, al) => [...en.map((u) => ({ u, dmg: 4, fear: true })), ...al.map((u) => ({ u, shield: 5 }))] },
+      { name: '金星降臨', shape: 'line', len: 700, cd: 3, wide: true, anim: 'ult', desc: '晨星從天上墜下（判定特別寬）：直線上的敵人各受 13 傷害。',
+        run: (en) => en.map((u) => ({ u, dmg: 13 })) },
+    ],
+  },
+  maui: {
+    name: '瑪烏伊', faith: '神', hp: 52, color: '#d08040', role: '刺青成長', res: ['刺青', 5],
+    passive: { n: '半神刺青', d: '瑪烏伊每打倒一個敵人，身上多一個刺青（最多 5，頭上顯示「刺」），一整世累積、不會用掉。每個刺青讓他的每一下 +1。' },
+    talent: { n: '魔法魚鉤', d: '隊友的線穿過瑪烏伊（或穿過他這回合留下的線），魚鉤鉤住那條線打到的第一個敵人：6 傷害並恐懼。' },
+    onKill: (h) => addRes(h, 1),
+    mod: (h, s) => (s.dmg && s.u.side === 'enemy' && !s.cross ? { ...s, dmg: s.dmg + h.res * (h.inkK || 1) + (wears(h, 'ex_maui') ? 2 : 0) } : s),
+    talentFx: (t, c) => { const e = c.en[0]; if (e) setTimeout(() => { float(e, '鉤住', '#d08040', 18); apply({ u: e, dmg: 6, fear: true, shared: true }); }, 200); },
+    skills: [
+      { name: '巨鉤揮擊', shape: 'dash', len: 340, melee: true, anim: 's1', desc: '扛著大魚鉤衝過去揮：第一個敵人受 10 傷害。',
+        run: (en) => firstEnemy(en).map((u) => ({ u, dmg: 10 })) },
+      { name: '套住太陽', shape: 'tap', max: 1, len: 1, cd: 1, anim: 's2', desc: '當年用繩子套住太陽，讓白天變長：點一個敵人，受 4 傷害並被套住（下次不能行動，精英改受 8）。',
+        run: (en) => en.map((u) => (u.elite ? { u, dmg: 8 } : { u, dmg: 4, sleep: '被套住' })) },
+      { name: '釣起島嶼', shape: 'line', len: 640, cd: 3, wide: true, melee: true, anim: 'ult', desc: '把海底的島嶼釣上來砸過去（判定特別寬）：直線上的敵人各受 12 傷害、每個刺青再多 1。',
+        run: (en, al, h) => en.map((u) => ({ u, dmg: 12 + h.res })) },
+    ],
+  },
+  lucifer: {
+    name: '路西法', faith: '魔', hp: 50, color: '#c8a0ff', role: '高傲爆發',
+    passive: { n: '傲慢', d: '路西法生命在八成以上時，每一下 +4。' },
+    talent: { n: '晨星墮落', d: '隊友的線穿過路西法（或穿過他這回合留下的線），黑色羽毛落下：那條線打到的敵人各受 4 傷害並恐懼。' },
+    mod: (h, s) => (s.dmg && s.u.side === 'enemy' && h.hp >= h.maxHp * (h.prideAt || 0.8) ? { ...s, dmg: s.dmg + (h.prideB || 4) + (wears(h, 'ex_lucifer') ? 3 : 0) } : s),
+    talentFx: (t, c) => { for (const e of c.en) setTimeout(() => apply({ u: e, dmg: 4, fear: true, shared: true }), 200); },
+    skills: [
+      { name: '墮天劍', shape: 'dash', len: 340, melee: true, anim: 's1', desc: '六翼一振衝過去：第一個敵人受 10 傷害。',
+        run: (en) => firstEnemy(en).map((u) => ({ u, dmg: 10 })) },
+      { name: '黑羽護身', shape: 'circle', len: 700, cd: 1, anim: 's2', desc: '黑色翅膀包住自己：路西法得 8 護盾，圈住的其他隊友各得 5 護盾，圈住的敵人各受 3 傷害。',
+        run: (en, al, h) => [{ u: h, shield: 8 }, ...al.filter((u) => u !== h).map((u) => ({ u, shield: 5 })), ...en.map((u) => ({ u, dmg: 3 }))] },
+      { name: '天墜', shape: 'line', len: 640, cd: 3, wide: true, anim: 'ult', desc: '從天上墜落的那一刻（判定特別寬）：直線上的敵人各受 14 傷害並恐懼。',
+        run: (en) => en.map((u) => ({ u, dmg: 14, fear: true })) },
+    ],
+  },
+  beelzebub: {
+    name: '別西卜', faith: '魔', hp: 48, color: '#a0b040', role: '蠅群消耗',
+    passive: { n: '蒼蠅王', d: '每輪開始，蒼蠅飛向生命最少的 3 個敵人，各咬 2 傷害。別西卜每打倒一個敵人回 6 生命。' },
+    talent: { n: '群蠅', d: '隊友的線穿過別西卜（或穿過他這回合留下的線），一群蒼蠅跟著那條線：打到的敵人各受 3 傷害。' },
+    round: (h) => { if (h.dead) return; for (const e of foes.filter((x) => !x.dead).sort((a, b) => a.hp - b.hp).slice(0, h.flyN || 3)) { tickDmg(e, (h.flyD || 2) + (wears(h, 'ex_beelzebub') ? 1 : 0), '#a0b040'); fxPush({ type: 'burst', x: e.x, y: e.y - 46, color: '#a0b040', dur: 400, seed: 1 }); } },
+    onKill: (h) => setTimeout(() => apply({ u: h, heal: h.eatH || 6 }), 150),
+    talentFx: (t, c) => { for (const e of c.en) setTimeout(() => apply({ u: e, dmg: 3, shared: true }), 200); },
+    skills: [
+      { name: '蠅群撲面', shape: 'free', len: 820, anim: 's1', desc: '黑壓壓的蒼蠅沿著線飛過去：經過的敵人各受 5 傷害。',
+        run: (en) => en.map((u) => ({ u, dmg: 5 })) },
+      { name: '腐敗瘴氣', xc: { d: '每個敵人多受 2 傷害', fx: (res, n) => res.map((s) => (s.dmg ? { ...s, dmg: s.dmg + 2 * n } : s)) }, shape: 'circle', len: 700, cd: 1, anim: 's2', desc: '噴出腐爛的臭氣：圈住的敵人各受 4 傷害並恐懼。',
+        run: (en) => en.map((u) => ({ u, dmg: 4, fear: true })) },
+      { name: '暴食', shape: 'tap', max: 3, len: 1, cd: 3, anim: 'ult', desc: '什麼都吃得下：點最多 3 個敵人，各受 12 傷害；生命不到兩成的一般敵人直接被吃掉，每吃一個回 8 生命。',
+        run: (en, al, h) => en.flatMap((u) => (!u.elite && u.hp < u.maxHp * (h.gulpAt || 0.2) ? [{ u, execute: '吃掉' }, { u: h, heal: 8 }] : [{ u, dmg: 12 }])) },
+    ],
+  },
+  cerberus: {
+    name: '刻耳柏洛斯', faith: '魔', hp: 58, color: '#d04020', role: '三頭坦克',
+    passive: { n: '三顆頭', d: '刻耳柏洛斯每一招打完，另外兩顆頭各再咬那招的第一個敵人 2 傷害。' },
+    talent: { n: '看門犬', d: '隊友的線穿過刻耳柏洛斯（或穿過他這回合留下的線），他擋到門口：嘲諷（這一輪一般敵人都改打他）並得 6 護盾。' },
+    post: (h, res) => { const u = (res.find((s) => s.dmg && s.u.side === 'enemy' && !s.cross) || {}).u; const d = (h.biteD || 2) + (wears(h, 'ex_cerberus') ? 2 : 0); return u ? [...res, { u, dmg: d, clone: true }, { u, dmg: d, clone: true }] : res; },
+    talentFx: (t) => apply({ u: t, taunt: true, shield: 6 }),
+    skills: [
+      { name: '三頭撕咬', shape: 'dash', len: 320, melee: true, anim: 's1', desc: '撲上去咬第一個敵人 9 傷害。',
+        run: (en) => firstEnemy(en).map((u) => ({ u, dmg: 9 })) },
+      { name: '地獄吠叫', shape: 'circle', len: 700, cd: 1, anim: 's2', desc: '三顆頭一起吠：刻耳柏洛斯嘲諷並得 6 護盾，圈住的敵人各受 3 傷害並恐懼。',
+        run: (en, al, h) => [...en.map((u) => ({ u, dmg: 3, fear: true })), { u: h, taunt: true, shield: 6 }] },
+      { name: '冥火吐息', shape: 'line', len: 560, cd: 3, wide: true, anim: 'ult', desc: '三顆頭一起噴出冥府之火（判定特別寬）：直線上的敵人各受 10 傷害、燃燒 2 輪。',
+        run: (en) => en.map((u) => ({ u, dmg: 10, burn: 2 })) },
+    ],
+  },
+  lilith: {
+    name: '莉莉絲', faith: '魔', hp: 42, color: '#d04090', role: '恐懼吸血',
+    passive: { n: '夜之魔女', d: '莉莉絲打中恐懼中的敵人，那一下傷害的一半吸回自己的生命。' },
+    talent: { n: '夜梟', d: '隊友的線穿過莉莉絲（或穿過她這回合留下的線），夜梟飛過去：那條線打到的敵人全部恐懼，畫線的那位隊友回 4 生命。' },
+    onHit: (h, s) => { if (!s.u.fear || s.u.noStatus) return; const v = Math.floor(s.dmg * (h.drainR || 0.5)); if (v > 0) setTimeout(() => apply({ u: h, heal: v }), 120); },
+    talentFx: (t, c) => { for (const e of c.en) apply({ u: e, fear: true }); apply({ u: c.h, heal: 4 }); },
+    skills: [
+      { name: '夜爪', shape: 'dash', len: 320, melee: true, anim: 's1', desc: '化成影子撲過去：第一個敵人受 8 傷害並恐懼。',
+        run: (en) => firstEnemy(en).map((u) => ({ u, dmg: 8, fear: true })) },
+      { name: '魅惑之吻', shape: 'tap', max: 1, len: 1, cd: 1, anim: 's2', desc: '送一個飛吻：點一個敵人，受 5 傷害、被迷住（下次行動改打自己的同伴）。',
+        run: (en) => en.map((u) => ({ u, dmg: 5, confuse: true })) },
+      { name: '永夜降臨', shape: 'circle', len: 700, cd: 3, anim: 'ult', desc: '天一下子黑了：圈住的敵人各受 8 傷害並恐懼；本來就恐懼的改受 15。',
+        run: (en) => en.map((u) => ({ u, dmg: u.fear ? 15 : 8, fear: true })) },
+    ],
+  },
+  loki: {
+    name: '洛基', faith: '魔', hp: 42, color: '#40c060', role: '惡作劇錯亂',
+    passive: { n: '惡作劇', d: '每輪開始，洛基對離他最近的一般敵人惡作劇：那個敵人錯亂（下次行動改打自己的同伴）。' },
+    talent: { n: '變形', d: '隊友的線穿過洛基（或穿過他這回合留下的線），洛基變成畫線的那位隊友的樣子替他擋：那位隊友得 7 護盾。' },
+    round: (h) => { if (h.dead) return; const near = foes.filter((e) => !e.dead && !e.elite).sort((a, b) => dist(a, h) - dist(b, h)).slice(0, h.trickN || 1); for (const e of near) { e.confused = true; float(e, '惡作劇', '#40c060', 18); } },
+    talentFx: (t, c) => apply({ u: c.h, shield: 7 }),
+    skills: [
+      { name: '雙面匕首', shape: 'dash', len: 320, melee: true, anim: 's1', desc: '笑著衝過去捅一刀：第一個敵人受 8 傷害，錯亂中的改受 13。',
+        run: (en) => firstEnemy(en).map((u) => ({ u, dmg: u.confused ? 13 : 8 })) },
+      { name: '幻象', shape: 'circle', len: 700, cd: 1, anim: 's2', desc: '放出一堆假的洛基：圈住的敵人各受 4 傷害並恐懼。',
+        run: (en) => en.map((u) => ({ u, dmg: 4, fear: true })) },
+      { name: '諸神黃昏', shape: 'free', len: 1000, cd: 3, anim: 'ult', desc: '世界末日的火沿著線燒過去：經過的敵人各受 9 傷害；錯亂中的再多 9。',
+        run: (en) => en.map((u) => ({ u, dmg: u.confused ? 18 : 9 })) },
+    ],
+  },
+  daji: {
+    name: '妲己', faith: '魔', hp: 40, color: '#ff70b0', role: '狐尾魅惑', res: ['狐尾', 9],
+    passive: { n: '九尾', d: '妲己每打中敵人一下，狐尾 +1（最多 9，頭上顯示「狐」），一整世累積。傾國傾城會用掉全部狐尾，狐尾 6 條以上時圈住的敵人全部被迷住。' },
+    talent: { n: '酒池', d: '隊友的線穿過妲己（或穿過她這回合留下的線），畫線的那位隊友回 6 生命，妲己的狐尾 +1。' },
+    onHit: (h) => addRes(h, 1 + (wears(h, 'ex_daji') ? 1 : 0)),
+    talentFx: (t, c) => { apply({ u: c.h, heal: 6 }); addRes(t, 1); },
+    skills: [
+      { name: '狐火', xc: { d: '狐尾 +1', fx: (res, n, h) => [...res, { u: h, res: n }] }, shape: 'line', len: 600, anim: 's1', desc: '吐出一團粉紅色的狐火：直線上的敵人各受 6 傷害、燃燒 1 輪。',
+        run: (en) => en.map((u) => ({ u, dmg: 6, burn: 1 })) },
+      { name: '媚眼', shape: 'tap', max: 2, len: 1, cd: 1, anim: 's2', desc: '回頭一笑：點最多 2 個敵人，各受 5 傷害並恐懼。',
+        run: (en) => en.map((u) => ({ u, dmg: 5, fear: true })) },
+      { name: '傾國傾城', shape: 'circle', len: 700, cd: 3, anim: 'ult', spendRes: true, desc: '九條尾巴一起張開：圈住的敵人各受 6 傷害、每條狐尾多 1；狐尾 6 條以上，圈住的敵人全部被迷住（下次行動改打自己的同伴）。用掉全部狐尾。',
+        run: (en, al, h) => en.map((u) => ({ u, dmg: 6 + h.res, confuse: h.res >= (h.charmAt || 6) })) },
+    ],
+  },
+  babayaga: {
+    name: '巴巴雅嘎', faith: '魔', hp: 48, color: '#a08060', role: '雞腳小屋',
+    passive: { n: '雞腳小屋', d: '長著雞腳的小屋跟在後面：每輪開始，小屋踢離巴巴雅嘎最近的敵人一腳，5 傷害。' },
+    talent: { n: '骷髏燈', d: '隊友的線穿過巴巴雅嘎（或穿過她這回合留下的線），籬笆上的骷髏燈亮了：那條線打到的敵人全部恐懼並燃燒 1 輪。' },
+    round: (h) => { if (h.dead) return; const e = foes.filter((x) => !x.dead).sort((a, b) => dist(a, h) - dist(b, h))[0]; if (e) { float(e, '小屋踢你', '#a08060', 18); tickDmg(e, (h.kickD || 5) + (wears(h, 'ex_babayaga') ? 3 : 0), '#a08060'); fxPush({ type: 'burst', x: e.x, y: e.y - 46, color: '#a08060', dur: 400, seed: 3 }); } },
+    talentFx: (t, c) => { for (const e of c.en) { apply({ u: e, fear: true }); addBurn(e, 1); } },
+    skills: [
+      { name: '石臼飛行', shape: 'free', len: 900, melee: true, anim: 's1', desc: '坐在石臼裡、拿杵划著飛過去：經過的敵人各受 5 傷害。',
+        run: (en) => en.map((u) => ({ u, dmg: 5 })) },
+      { name: '魔女湯鍋', shape: 'tap', max: 2, any: true, len: 1, cd: 1, anim: 's2', desc: '舀一勺鍋裡的湯：點最多 2 個目標，隊友各回 8 生命，敵人各受 6 傷害、燃燒 1 輪。',
+        run: (en, al) => [...al.map((u) => ({ u, heal: 8 })), ...en.map((u) => ({ u, dmg: 6, burn: 1 }))] },
+      { name: '黑森林', shape: 'circle', len: 700, cd: 3, anim: 'ult', desc: '把敵人關進黑森林：圈住的敵人各受 10 傷害、多疊 3 層迷途。',
+        run: (en) => en.map((u) => ({ u, dmg: 10, lost: 3 })) },
+    ],
+  },
+  mosinaa: {
+    name: '魔神仔', faith: '魔', hp: 44, color: '#70a040', role: '牽走',
+    passive: { n: '牽去山裡', d: '魔神仔打中迷途 3 層以上的一般敵人，打完把他牽去山裡（直接帶走）。紅衣小女孩、巴巴雅嘎疊的迷途也算。' },
+    talent: { n: '請你吃好料', d: '隊友的線穿過魔神仔（或穿過他這回合留下的線），他請那條線打到的敵人吃「雞腿」（其實是蚱蜢）：各疊 1 層迷途、受 3 傷害。' },
+    onHit: (h, s) => { const u = s.u; setTimeout(() => { if (!u.dead && !u.elite && (u.lost || 0) >= (h.takeAt || 3) - (wears(h, 'ex_mosinaa') ? 1 : 0)) apply({ u, execute: '牽走' }); }, 260); },
+    talentFx: (t, c) => { for (const e of c.en) { addLost(e, 1); setTimeout(() => apply({ u: e, dmg: 3, shared: true }), 200); } },
+    skills: [
+      { name: '草叢拉腳', shape: 'dash', len: 320, melee: true, anim: 's1', desc: '從草叢裡伸手拉腳：第一個敵人受 7 傷害、多疊 1 層迷途。',
+        run: (en) => firstEnemy(en).map((u) => ({ u, dmg: 7, lost: 1 })) },
+      { name: '山中起霧', xc: { d: '每個敵人多疊 1 層迷途', fx: (res, n) => res.map((s) => (s.lost ? { ...s, lost: s.lost + n } : s)) }, shape: 'circle', len: 700, cd: 1, anim: 's2', desc: '山裡突然起霧：圈住的敵人各受 3 傷害、多疊 2 層迷途。',
+        run: (en) => en.map((u) => ({ u, dmg: 3, lost: 2 })) },
+      { name: '神隱', shape: 'tap', max: 3, len: 1, cd: 3, anim: 'ult', desc: '小孩子在山裡不見了：點最多 3 個敵人，各受 9 傷害、多疊 2 層迷途。',
+        run: (en) => en.map((u) => ({ u, dmg: 9, lost: 2 })) },
+    ],
+  },
+  kappa: {
+    name: '河童', faith: '魔', hp: 50, color: '#40b0a0', role: '碟水蓄力', res: ['碟水', 3],
+    passive: { n: '頭上的碟子', d: '每輪開始碟水 +1（最多 3，頭上顯示「碟」），一整世累積。碟水滿的時候，河童每一下 +3。拔尻子玉會用掉全部碟水。' },
+    talent: { n: '小黃瓜', d: '隊友的線穿過河童（或穿過他這回合留下的線），河童分一根小黃瓜：畫線的那位隊友回 6 生命，碟水 +1。' },
+    round: (h) => { if (!h.dead) addRes(h, 1 + (wears(h, 'ex_kappa') ? 1 : 0)); },
+    mod: (h, s) => (s.dmg && s.u.side === 'enemy' && h.res >= (h.cap || 3) ? { ...s, dmg: s.dmg + (h.dishB || 3) } : s),
+    talentFx: (t, c) => { apply({ u: c.h, heal: 6 }); addRes(t, 1); },
+    skills: [
+      { name: '相撲衝撞', shape: 'dash', len: 320, melee: true, anim: 's1', desc: '來比相撲！撞向第一個敵人 9 傷害。',
+        run: (en) => firstEnemy(en).map((u) => ({ u, dmg: 9 })) },
+      { name: '拖下水', shape: 'tap', max: 2, len: 1, cd: 1, anim: 's2', desc: '把敵人拖進河裡：點最多 2 個敵人，各受 5 傷害、冰霜 2 層。',
+        run: (en) => en.map((u) => ({ u, dmg: 5, frost: 2 })) },
+      { name: '拔尻子玉', shape: 'dash', len: 360, cd: 3, melee: true, anim: 'ult', spendRes: true, desc: '傳說中河童會從人身上拔走的珠子：衝向第一個敵人，16 傷害、每點碟水多 4；生命不到三成的一般敵人直接拔走。用掉全部碟水。',
+        run: (en, al, h) => firstEnemy(en).map((u) => (!u.elite && u.hp < u.maxHp * 0.3 ? { u, execute: '拔走' } : { u, dmg: 16 + 4 * h.res })) },
+    ],
+  },
+  llorona: {
+    name: '拉洛羅納', faith: '魔', hp: 42, color: '#90b0e8', role: '哭聲恐懼',
+    passive: { n: '哭泣的女人', d: '拉洛羅納打中恐懼中的敵人，每一下 +5。' },
+    talent: { n: '我的孩子', d: '隊友的線穿過拉洛羅納（或穿過她這回合留下的線），河邊傳來哭聲：那條線打到的敵人全部恐懼，畫線的那位隊友得 5 護盾。' },
+    mod: (h, s) => (s.dmg && s.u.side === 'enemy' && s.u.fear ? { ...s, dmg: s.dmg + (h.wailB || 5) + (wears(h, 'ex_llorona') ? 3 : 0) } : s),
+    talentFx: (t, c) => { for (const e of c.en) apply({ u: e, fear: true }); apply({ u: c.h, shield: 5 }); },
+    skills: [
+      { name: '哭喊', xc: { d: '每一下 +2 傷害', fx: (res, n) => res.map((s) => (s.dmg ? { ...s, dmg: s.dmg + 2 * n } : s)) }, shape: 'line', len: 600, anim: 's1', desc: '一聲淒厲的哭喊：直線上的敵人各受 4 傷害並恐懼。',
+        run: (en) => en.map((u) => ({ u, dmg: 4, fear: true })) },
+      { name: '河中之手', shape: 'tap', max: 2, len: 1, cd: 1, anim: 's2', desc: '冰冷的手從水裡伸出來：點最多 2 個敵人，各受 6 傷害、冰霜 1 層。',
+        run: (en) => en.map((u) => ({ u, dmg: 6, frost: 1 })) },
+      { name: '溺水', shape: 'circle', len: 700, cd: 3, anim: 'ult', desc: '河水漫上來：圈住的敵人各受 9 傷害；恐懼中的一般敵人直接凍住（下次不能行動）。',
+        run: (en) => en.map((u) => ({ u, dmg: 9, freeze: !!u.fear && !u.elite })) },
+    ],
+  },
 };
 // ───── 升級成長 ─────
 // Lv1 第一招＋被動、Lv2 第二招、Lv3 大招、Lv4 天賦、Lv7 第四招；Lv3/6/8 強化二選一（選了永久生效）
@@ -667,6 +985,207 @@ const GROWTH = {
     8: [{ n: '血字', d: '每輪開始，呼喚 +2（原本 +1）。', setup: (h) => { h.callN = 2; } },
         { n: '她在你身後', d: '鏡中的她冷卻少 1 輪。', setup: cdDown(2) }],
   },
+  // ───── 第四批 ─────
+  caishen: {
+    sk: { name: '聚寶盆', shape: 'circle', len: 700, cd: 2, anim: 's2', fx: 1, desc: '聚寶盆倒出金銀：圈住的隊友各回 6 生命；圈住幾個人（敵我都算），財氣就加幾點。圈住的敵人各受 4 傷害。',
+      run: (en, al, h) => [...al.map((u) => ({ u, heal: 6 })), ...en.map((u) => ({ u, dmg: 4 })), ...(en.length + al.length ? [{ u: h, res: en.length + al.length }] : [])] },
+    3: [{ n: '利滾利', d: '金錢鏢每一下 +3 傷害。', mod: plus(0, 3) },
+        { n: '大紅包', d: '天賦「發紅包」最少給 8 護盾（原本 4）。', talent: (t, c) => { if (t.res < 8) apply({ u: c.h, shield: 8 - Math.max(4, t.res) }); } }],
+    6: [{ n: '五路財神', d: '財氣上限變成 15。', setup: (h) => { h.cap = 15; } },
+        { n: '元寶雨', d: '元寶砸頂可以點 3 個敵人。', setup: skSet(1, (sk) => { sk.max = 3; }) }],
+    8: [{ n: '一本萬利', d: '天降橫財冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '黑虎坐騎', d: '每輪開始，財神財氣 +1。', round: (h) => addRes(h, 1) }],
+  },
+  zeus: {
+    sk: { name: '神鷹俯衝', shape: 'dash', len: 360, cd: 2, melee: true, anim: 's1', fx: 0, desc: '宙斯的老鷹俯衝下來：第一個敵人受 14 傷害並恐懼。',
+      run: (en) => firstEnemy(en).map((u) => ({ u, dmg: 14, fear: true })) },
+    3: [{ n: '霹靂', d: '雷霆投擲每一下 +3 傷害。', mod: plus(0, 3) },
+        { n: '高壓電', d: '雷霆跳過去的那一下變成 7 傷害（原本 4）。', setup: (h) => { h.jumpD = 7; } }],
+    6: [{ n: '雷雲', d: '雷霆多跳一次（變成跳 2 個敵人）。', setup: (h) => { h.jumpN = 2; } },
+        { n: '風暴', d: '閃電連鎖可以點 5 個敵人。', setup: skSet(1, (sk) => { sk.max = 5; }) }],
+    8: [{ n: '萬神之王', d: '天罰雷暴冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '神盾雷光', d: '每輪開始，全隊各得 3 護盾。', round: () => { for (const u of heroes) if (!u.dead) apply({ u, shield: 3 }); } }],
+  },
+  athena: {
+    sk: { name: '貓頭鷹之眼', shape: 'tap', max: 3, len: 1, cd: 2, anim: 's2', fx: 1, desc: '貓頭鷹什麼都看得見：點最多 3 個敵人，各受 5 傷害並現出原形。',
+      run: (en) => en.map((u) => ({ u, dmg: 5, expose: true })) },
+    3: [{ n: '鋒利槍尖', d: '長槍突刺每一下 +4 傷害。', mod: plus(0, 4) },
+        { n: '橄欖枝', d: '神盾陣圈住的隊友也各回 4 生命。', mod: atSk(1, (s) => (s.shield && s.u.side === 'ally' ? { ...s, heal: (s.heal || 0) + 4 } : s)) }],
+    6: [{ n: '帕德嫩', d: '護盾加成變成 +5（原本 +3）。', setup: (h) => { h.wiseB = 5; } },
+        { n: '戰略', d: '神盾陣冷卻少 1 輪。', setup: cdDown(1) }],
+    8: [{ n: '常勝', d: '戰神之矛冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '守護城邦', d: '每輪開始，雅典娜自己得 6 護盾。', round: (h) => apply({ u: h, shield: 6 }) }],
+  },
+  apollo: {
+    sk: { name: '瘟疫之箭', shape: 'tap', max: 3, len: 1, cd: 2, anim: 's1', fx: 0, desc: '太陽神也會降下瘟疫：點最多 3 個敵人，各受 6 傷害、燃燒 2 輪。',
+      run: (en) => en.map((u) => ({ u, dmg: 6, burn: 2 })) },
+    3: [{ n: '銀弓', d: '太陽神箭每一下 +3 傷害。', mod: plus(0, 3) },
+        { n: '醫術', d: '被動回的生命變成 4（原本 2）。', setup: (h) => { h.medic = 4; } }],
+    6: [{ n: '預言', d: '七弦琴音冷卻少 1 輪。', setup: cdDown(1) },
+        { n: '桂冠', d: '每輪開始，全隊各回 2 生命。', round: () => { for (const u of heroes) if (!u.dead) apply({ u, heal: 2 }); } }],
+    8: [{ n: '正午', d: '日輪戰車冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '光明普照', d: '燃燒中的敵人受到任何隊友的攻擊，每一下 +2。', aura: (s) => (s.dmg && s.u.side === 'enemy' && s.u.burn ? { ...s, dmg: s.dmg + 2 } : s) }],
+  },
+  poseidon: {
+    sk: { name: '海馬戰車', shape: 'free', len: 900, cd: 2, melee: true, anim: 's2', fx: 2, desc: '駕著海馬拉的戰車衝過去：經過的敵人各受 6 傷害、冰霜 1 層。',
+      run: (en) => en.map((u) => ({ u, dmg: 6, frost: 1 })) },
+    3: [{ n: '海王', d: '三叉突刺每一下 +3 傷害。', mod: plus(0, 3) },
+        { n: '寒流', d: '怒濤改成冰霜 2 層。', mod: atSk(1, (s) => (s.frost ? { ...s, frost: s.frost + 1 } : s)) }],
+    6: [{ n: '巨浪', d: '大海嘯每多一個敵人改成 +2（原本 +1）。', setup: (h) => { h.waveK = 2; } },
+        { n: '漩渦', d: '怒濤冷卻少 1 輪。', setup: cdDown(1) }],
+    8: [{ n: '深海之主', d: '撼地海嘯冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '海神殿', d: '每輪開始，波塞頓得 5 護盾。', round: (h) => apply({ u: h, shield: 5 }) }],
+  },
+  guanyin: {
+    sk: { name: '普渡慈航', shape: 'line', len: 640, cd: 2, wide: true, anim: 's1', fx: 0, desc: '慈悲的船開過去（判定特別寬）：直線上的隊友各回 8 生命，直線上的敵人各受 7 傷害。',
+      run: (en, al) => [...al.map((u) => ({ u, heal: 8 })), ...en.map((u) => ({ u, dmg: 7 }))] },
+    3: [{ n: '淨瓶', d: '楊柳淨水每位隊友多回 3 生命。', mod: atSk(0, (s) => (s.heal ? { ...s, heal: s.heal + 3 } : s)) },
+        { n: '金剛', d: '楊柳淨水每一下 +3 傷害。', mod: plus(0, 3) }],
+    6: [{ n: '蓮花座', d: '蓮台護身可以點 3 個目標。', setup: skSet(1, (sk) => { sk.max = 3; }) },
+        { n: '紫竹林', d: '每輪開始，全隊各回 2 生命。', round: () => { for (const u of heroes) if (!u.dead) apply({ u, heal: 2 }); } }],
+    8: [{ n: '尋聲救苦', d: '千手千眼冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '滴水之恩', d: '天賦「楊柳甘露」改成回 14 生命。', talent: (t, c) => apply({ u: c.h, heal: 6 }) }],
+  },
+  ra: {
+    sk: { name: '鷹首審判', shape: 'tap', max: 2, len: 1, cd: 2, anim: 's2', fx: 1, desc: '老鷹頭的太陽神親自審判：點最多 2 個敵人，各受 10 傷害，正在燃燒的再多 5。',
+      run: (en) => en.map((u) => ({ u, dmg: u.burn ? 15 : 10 })) },
+    3: [{ n: '烈陽', d: '日輪光束每一下 +3 傷害。', mod: plus(0, 3) },
+        { n: '酷暑', d: '烈日圓盤改成燃燒 3 輪。', mod: atSk(1, (s) => (s.burn ? { ...s, burn: s.burn + 1 } : s)) }],
+    6: [{ n: '永晝', d: '白天的加成變成 +7（原本 +4）。', setup: (h) => { h.dayB = 7; } },
+        { n: '黎明', d: '烈日圓盤冷卻少 1 輪。', setup: cdDown(1) }],
+    8: [{ n: '萬物之源', d: '夜航冥河冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '日神之子', d: '燃燒中的敵人受到任何隊友的攻擊，每一下 +2。', aura: (s) => (s.dmg && s.u.side === 'enemy' && s.u.burn ? { ...s, dmg: s.dmg + 2 } : s) }],
+  },
+  isis: {
+    sk: { name: '王座之翼', shape: 'circle', len: 700, cd: 2, anim: 's2', fx: 1, desc: '頭上的王座發光：圈住的隊友各回 8 生命、得 4 護盾；圈住的敵人各受 4 傷害並恐懼。',
+      run: (en, al) => [...al.map((u) => ({ u, heal: 8, shield: 4 })), ...en.map((u) => ({ u, dmg: 4, fear: true }))] },
+    3: [{ n: '真名', d: '魔法之言每一下 +3 傷害。', mod: plus(0, 3) },
+        { n: '神后', d: '每輪開始的護盾變成 7（原本 4）。', setup: (h) => { h.wingS = 7; } }],
+    6: [{ n: '尼羅河的淚', d: '每輪開始，全隊各回 2 生命。', round: () => { for (const u of heroes) if (!u.dead) apply({ u, heal: 2 }); } },
+        { n: '雙翼', d: '翼之庇護冷卻少 1 輪。', setup: cdDown(1) }],
+    8: [{ n: '永生', d: '重組之術冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '魔法女王', d: '魔法之言可以點 4 個目標。', setup: skSet(0, (sk) => { sk.max = 4; }) }],
+  },
+  quetzal: {
+    sk: { name: '玉米豐收', shape: 'circle', len: 700, cd: 2, anim: 's2', fx: 1, desc: '送給人們的第一株玉米：圈住的隊友各回 9 生命，圈住的敵人各受 4 傷害。',
+      run: (en, al) => [...al.map((u) => ({ u, heal: 9 })), ...en.map((u) => ({ u, dmg: 4 }))] },
+    3: [{ n: '毒牙', d: '羽蛇盤繞每一下 +2 傷害。', mod: plus(0, 2) },
+        { n: '綠羽', d: '被動每穿過一位隊友，每一下改成 +2（原本 +1）。', setup: (h) => { h.featherK = 2; } }],
+    6: [{ n: '旋風', d: '風之息冷卻少 1 輪。', setup: cdDown(1) },
+        { n: '晨昏', d: '每輪開始，羽蛇神得 5 護盾。', round: (h) => apply({ u: h, shield: 5 }) }],
+    8: [{ n: '金星之主', d: '金星降臨冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '文明之神', d: '天賦「晨星」那條線打到的敵人各多受 4 傷害。', talent: (t, c) => { for (const e of c.en) setTimeout(() => apply({ u: e, dmg: 4, shared: true }), 260); } }],
+  },
+  maui: {
+    sk: { name: '變身老鷹', shape: 'free', len: 900, cd: 2, melee: true, anim: 's2', fx: 1, desc: '變成老鷹飛過去啄：經過的敵人各受 6 傷害。',
+      run: (en) => en.map((u) => ({ u, dmg: 6 })) },
+    3: [{ n: '大力士', d: '巨鉤揮擊每一下 +4 傷害。', mod: plus(0, 4) },
+        { n: '繩套', d: '套住太陽冷卻少 1 輪。', setup: cdDown(1) }],
+    6: [{ n: '滿身刺青', d: '刺青上限變成 8。', setup: (h) => { h.cap = 8; } },
+        { n: '火種', d: '每輪開始，瑪烏伊得 5 護盾。', round: (h) => apply({ u: h, shield: 5 }) }],
+    8: [{ n: '半神', d: '釣起島嶼冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '傳說刺青', d: '每個刺青讓每一下 +2（原本 +1）。', setup: (h) => { h.inkK = 2; } }],
+  },
+  lucifer: {
+    sk: { name: '晨星之光', shape: 'free', len: 900, cd: 2, anim: 's1', fx: 0, desc: '曾經最亮的那顆星：經過的敵人各受 7 傷害、燃燒 1 輪。',
+      run: (en) => en.map((u) => ({ u, dmg: 7, burn: 1 })) },
+    3: [{ n: '六翼', d: '墮天劍每一下 +4 傷害。', mod: plus(0, 4) },
+        { n: '不屈', d: '黑羽護身冷卻少 1 輪。', setup: cdDown(1) }],
+    6: [{ n: '自負', d: '傲慢只要生命六成以上就發動（原本八成）。', setup: (h) => { h.prideAt = 0.6; } },
+        { n: '王者', d: '傲慢的加成變成 +7（原本 +4）。', setup: (h) => { h.prideB = 7; } }],
+    8: [{ n: '地獄之王', d: '天墜冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '光之使者', d: '每輪開始，路西法回 4 生命。', round: (h) => apply({ u: h, heal: 4 }) }],
+  },
+  beelzebub: {
+    sk: { name: '蒼蠅風暴', shape: 'circle', len: 700, cd: 2, anim: 's2', fx: 1, desc: '蒼蠅捲成一個大漩渦：圈住的敵人各受 6 傷害；圈到幾個敵人，別西卜就回幾個 2 生命。',
+      run: (en, al, h) => [...en.map((u) => ({ u, dmg: 6 })), ...(en.length ? [{ u: h, heal: 2 * en.length }] : [])] },
+    3: [{ n: '嗡嗡', d: '蠅群撲面每一下 +2 傷害。', mod: plus(0, 2) },
+        { n: '更多蒼蠅', d: '每輪開始蒼蠅改咬 5 個敵人。', setup: (h) => { h.flyN = 5; } }],
+    6: [{ n: '毒蠅', d: '每輪開始蒼蠅每口改成 4 傷害。', setup: (h) => { h.flyD = 4; } },
+        { n: '大胃口', d: '打倒敵人改成回 10 生命。', setup: (h) => { h.eatH = 10; } }],
+    8: [{ n: '萬蠅之王', d: '暴食冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '吞天', d: '暴食對生命不到三成的一般敵人就能吃掉。', setup: (h) => { h.gulpAt = 0.3; } }],
+  },
+  cerberus: {
+    sk: { name: '冥府門關', shape: 'circle', len: 700, cd: 2, anim: 's2', fx: 1, desc: '把冥府的大門關上：刻耳柏洛斯嘲諷並得 10 護盾，圈住的其他隊友各得 6 護盾。',
+      run: (en, al, h) => [...al.filter((u) => u !== h).map((u) => ({ u, shield: 6 })), { u: h, taunt: true, shield: 10 }] },
+    3: [{ n: '利牙', d: '三頭撕咬每一下 +4 傷害。', mod: plus(0, 4) },
+        { n: '厚毛', d: '每輪開始，刻耳柏洛斯得 5 護盾。', round: (h) => apply({ u: h, shield: 5 }) }],
+    6: [{ n: '狂犬', d: '另外兩顆頭每口改成 4 傷害。', setup: (h) => { h.biteD = 4; } },
+        { n: '吠聲', d: '地獄吠叫冷卻少 1 輪。', setup: cdDown(1) }],
+    8: [{ n: '冥府看門犬', d: '冥火吐息冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '蛇尾', d: '冥火吐息改成燃燒 4 輪。', mod: atSk(2, (s) => (s.burn ? { ...s, burn: s.burn + 2 } : s)) }],
+  },
+  lilith: {
+    sk: { name: '夜魔纏身', shape: 'tap', max: 2, len: 1, cd: 2, anim: 's2', fx: 1, desc: '夜裡壓在身上的那個東西：點最多 2 個敵人，各受 7 傷害並恐懼，一般敵人睡著（下次不能行動）。',
+      run: (en) => en.map((u) => ({ u, dmg: 7, fear: true, sleep: true })) },
+    3: [{ n: '利爪', d: '夜爪每一下 +4 傷害。', mod: plus(0, 4) },
+        { n: '甜言蜜語', d: '魅惑之吻冷卻少 1 輪。', setup: cdDown(1) }],
+    6: [{ n: '飢渴', d: '吸回整下傷害（原本一半）。', setup: (h) => { h.drainR = 1; } },
+        { n: '迷人', d: '魅惑之吻可以點 2 個敵人。', setup: skSet(1, (sk) => { sk.max = 2; }) }],
+    8: [{ n: '夜之女王', d: '永夜降臨冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '惡夢', d: '恐懼中的敵人受到任何隊友的攻擊，每一下 +2。', aura: (s) => (s.dmg && s.u.side === 'enemy' && s.u.fear ? { ...s, dmg: s.dmg + 2 } : s) }],
+  },
+  loki: {
+    sk: { name: '槲寄生', shape: 'line', len: 660, cd: 2, anim: 's1', fx: 0, desc: '一支沒人防備的槲寄生箭：直線上的敵人各受 9 傷害，錯亂中的再多 6。',
+      run: (en) => en.map((u) => ({ u, dmg: u.confused ? 15 : 9 })) },
+    3: [{ n: '毒舌', d: '雙面匕首每一下 +4 傷害。', mod: plus(0, 4) },
+        { n: '分身', d: '幻象冷卻少 1 輪。', setup: cdDown(1) }],
+    6: [{ n: '大騙子', d: '每輪開始惡作劇 2 個最近的一般敵人。', setup: (h) => { h.trickN = 2; } },
+        { n: '變成鮭魚', d: '每輪開始，洛基得 5 護盾。', round: (h) => apply({ u: h, shield: 5 }) }],
+    8: [{ n: '黃昏', d: '諸神黃昏冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '火焰巨人', d: '諸神黃昏經過的敵人也燃燒 2 輪。', mod: atSk(2, (s) => (s.dmg && s.u.side === 'enemy' ? { ...s, burn: 2 } : s)) }],
+  },
+  daji: {
+    sk: { name: '狐媚', shape: 'free', len: 900, cd: 2, anim: 's2', fx: 1, desc: '尾巴一甩一路勾過去：經過的敵人各受 5 傷害並恐懼。',
+      run: (en) => en.map((u) => ({ u, dmg: 5, fear: true })) },
+    3: [{ n: '狐火燎原', d: '狐火每一下 +3 傷害。', mod: plus(0, 3) },
+        { n: '千嬌百媚', d: '媚眼可以點 3 個敵人。', setup: skSet(1, (sk) => { sk.max = 3; }) }],
+    6: [{ n: '千年道行', d: '狐尾滿 4 條就能迷住（原本 6 條）。', setup: (h) => { h.charmAt = 4; } },
+        { n: '酒池肉林', d: '每輪開始，全隊各回 2 生命。', round: () => { for (const u of heroes) if (!u.dead) apply({ u, heal: 2 }); } }],
+    8: [{ n: '禍國', d: '傾國傾城冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '九尾天狐', d: '每輪開始，狐尾 +1。', round: (h) => addRes(h, 1) }],
+  },
+  babayaga: {
+    sk: { name: '骨頭籬笆', shape: 'line', len: 600, cd: 2, wide: true, anim: 's1', fx: 0, desc: '插上一排骨頭籬笆（判定特別寬）：直線上的敵人各受 7 傷害並恐懼，直線上的隊友各得 6 護盾。',
+      run: (en, al) => [...en.map((u) => ({ u, dmg: 7, fear: true })), ...al.map((u) => ({ u, shield: 6 }))] },
+    3: [{ n: '木杵', d: '石臼飛行每一下 +2 傷害。', mod: plus(0, 2) },
+        { n: '大鍋', d: '魔女湯鍋可以點 3 個目標。', setup: skSet(1, (sk) => { sk.max = 3; }) }],
+    6: [{ n: '雞腳踢', d: '小屋每腳改成 9 傷害。', setup: (h) => { h.kickD = 9; } },
+        { n: '熬湯', d: '魔女湯鍋冷卻少 1 輪。', setup: cdDown(1) }],
+    8: [{ n: '森林老巫婆', d: '黑森林冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '迷路的孩子', d: '迷途中的敵人受到任何隊友的攻擊，每一下 +2。', aura: (s) => (s.dmg && s.u.side === 'enemy' && s.u.lost ? { ...s, dmg: s.dmg + 2 } : s) }],
+  },
+  mosinaa: {
+    sk: { name: '鬼遮眼', shape: 'circle', len: 700, cd: 2, anim: 's2', fx: 1, desc: '眼睛被遮住，看什麼都不對：圈住的敵人各受 4 傷害、多疊 2 層迷途並恐懼。',
+      run: (en) => en.map((u) => ({ u, dmg: 4, lost: 2, fear: true })) },
+    3: [{ n: '小手冰冷', d: '草叢拉腳每一下 +4 傷害。', mod: plus(0, 4) },
+        { n: '濃霧', d: '山中起霧冷卻少 1 輪。', setup: cdDown(1) }],
+    6: [{ n: '熟門熟路', d: '迷途 2 層以上就能牽走（原本 3 層）。', setup: (h) => { h.takeAt = 2; } },
+        { n: '跟我來', d: '每輪開始，離魔神仔最近的敵人多疊 1 層迷途。', round: (h) => { const e = foes.filter((x) => !x.dead).sort((a, b) => dist(a, h) - dist(b, h))[0]; if (e) addLost(e, 1); } }],
+    8: [{ n: '深山', d: '神隱冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '再也找不到', d: '神隱可以點 4 個敵人。', setup: skSet(2, (sk) => { sk.max = 4; }) }],
+  },
+  kappa: {
+    sk: { name: '河童水砲', shape: 'line', len: 600, cd: 2, anim: 's1', fx: 0, desc: '頭上的碟子噴出一道水柱：直線上的敵人各受 7 傷害、冰霜 1 層；碟水 +1。',
+      run: (en, al, h) => [...en.map((u) => ({ u, dmg: 7, frost: 1 })), { u: h, res: 1 }] },
+    3: [{ n: '橫綱', d: '相撲衝撞每一下 +4 傷害。', mod: plus(0, 4) },
+        { n: '深水', d: '拖下水冷卻少 1 輪。', setup: cdDown(1) }],
+    6: [{ n: '大碟子', d: '碟水滿時改成每一下 +5（原本 +3）。', setup: (h) => { h.dishB = 5; } },
+        { n: '河神', d: '每輪開始，河童得 5 護盾。', round: (h) => apply({ u: h, shield: 5 }) }],
+    8: [{ n: '鞠躬', d: '拔尻子玉冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '小黃瓜大豐收', d: '天賦「小黃瓜」改成回 12 生命。', talent: (t, c) => apply({ u: c.h, heal: 6 }) }],
+  },
+  llorona: {
+    sk: { name: '白衣哀歌', shape: 'free', len: 900, cd: 2, anim: 's2', fx: 1, desc: '穿白衣的女人沿著河邊飄過：經過的敵人各受 5 傷害並恐懼，經過的隊友各得 4 護盾。',
+      run: (en, al) => [...en.map((u) => ({ u, dmg: 5, fear: true })), ...al.map((u) => ({ u, shield: 4 }))] },
+    3: [{ n: '尖叫', d: '哭喊每一下 +3 傷害。', mod: plus(0, 3) },
+        { n: '冰冷河水', d: '河中之手改成冰霜 2 層。', mod: atSk(1, (s) => (s.frost ? { ...s, frost: s.frost + 1 } : s)) }],
+    6: [{ n: '撕心裂肺', d: '打恐懼中的敵人改成每一下 +8（原本 +5）。', setup: (h) => { h.wailB = 8; } },
+        { n: '夜半哭聲', d: '每輪開始，離拉洛羅納最近的 2 個敵人恐懼。', round: (h) => { for (const e of foes.filter((x) => !x.dead).sort((a, b) => dist(a, h) - dist(b, h)).slice(0, 2)) apply({ u: e, fear: true }); } }],
+    8: [{ n: '河水暴漲', d: '溺水冷卻少 1 輪。', setup: cdDown(2) },
+        { n: '尋找孩子', d: '河中之手可以點 3 個敵人。', setup: skSet(1, (sk) => { sk.max = 3; }) }],
+  },
 };
 for (const [id, G] of Object.entries(GROWTH)) HEROES[id].skills.push(G.sk);
 // 這位神魔在這個等級、這些選擇下有的強化
@@ -740,7 +1259,7 @@ let trails = [], bolts = [], zz = new Map();
 function start(c) {
   gen++;
   cfg = c;
-  run = { floor: c.floor, burnDmg: 3, markDmg: 2, exposeDmg: 3, stoneAt: 3, lostAt: 5, madDmg: 1, madCap: 5, shardN: 2, up: { dmg: 0, ink: 1, ...(c.up || {}) }, executes: 0 };
+  run = { rnd: 0, floor: c.floor, burnDmg: 3, markDmg: 2, exposeDmg: 3, stoneAt: 3, lostAt: 5, madDmg: 1, madCap: 5, shardN: 2, up: { dmg: 0, ink: 1, ...(c.up || {}) }, executes: 0 };
   heroes = c.party.map((p) => ({ ...HEROES[p.id], id: p.id, tag: p.tag || '', side: 'ally', art: (p.gear || []).some((g) => baseOf(g) === 'ex_' + p.id) && ART[p.id + '-ex'] ? p.id + '-ex' : p.id, gear: p.gear || [], maxHp: p.maxHp, hp: Math.max(0, Math.min(p.maxHp, p.hp)), dead: p.hp <= 0, soul: 0, sealed: false, faded: p.hp <= 0, dmgMul: p.dmgMul || 1, x: 0, y: 0, shield: 0, flash: 0, cds: [0, 0, 0, 0], anim: null, taunt: false, res: p.res || 0, wine: 0, lv: p.lv || 99, picks: p.picks || {} }));
   // 等級：招式複製一份給強化改，再套上選過的強化
   for (const h of heroes) { h.skills = h.skills.map((sk) => ({ ...sk })); h.perks = perksOf(h.id, h.lv, h.picks); }
@@ -815,6 +1334,7 @@ async function nextHero() {
 }
 
 async function newRound() {
+  run.rnd++;
   gearNewRound();
   trails = [];
   // 上一輪的紅線、現出原形先清掉，再跑每輪開始的被動（月老綁紅線、奧丁的渡鴉才不會馬上被清掉）
@@ -1220,7 +1740,7 @@ async function go() {
   }
   for (const st of self) apply(st);
   // 救魂：線穿過倒下隊友的靈魂，救回一半生命
-  for (const u of saves) if (u.dead && u.soul > 0) { revive(u, Math.ceil(u.maxHp / 2), '救回來了'); await wait(200); }
+  for (const u of saves) if (u.dead && u.soul > 0) { revive(u, h.saveHp ? h.saveHp(h, u) : Math.ceil(u.maxHp / 2), '救回來了'); if (h.onSave) h.onSave(h, u); await wait(200); }
   freeSouls();
   casting = false;
   h.moving = false;
@@ -1791,6 +2311,47 @@ const GEAR = {
     d: '沼澤祭典上挖出來的黑石神像：克蘇魯每打中一下多疊 1 層瘋狂（變成 2 層）。代價：每輪開始扣 1 生命。', roundCost: 1 },
   ex_bloodymary: { n: '古董手鏡', kind: '邪物', slot: 'weapon', own: 'bloodymary', icon: '鏡', color: '#e03a5a', from: '西方都市傳說',
     d: '照不出拿著它的人：呼喚只要 2 聲就發動加倍。代價：每輪開始扣 1 生命。', roundCost: 1 },
+  // 第四批的專屬兵器
+  ex_caishen: { n: '黑虎金鞭', kind: '神器', slot: 'weapon', own: 'caishen', icon: '鞭', color: '#ffd040', from: '中國民間信仰',
+    d: '武財神騎黑虎、拿金鞭：財神每一下 +2 傷害，打倒敵人財氣多 +1。' },
+  ex_zeus: { n: '宙斯的雷霆', kind: '神器', slot: 'weapon', own: 'zeus', icon: '霆', color: '#80c8ff', from: '希臘神話',
+    d: '獨眼巨人替他打造的雷電：雷霆多跳一次。' },
+  ex_athena: { n: '勝利女神像', kind: '神器', slot: 'weapon', own: 'athena', icon: '勝', color: '#c0c8e0', from: '希臘神話',
+    d: '雅典娜神像手上捧著的小勝利女神：給隊友的護盾再多 3。' },
+  ex_apollo: { n: '黃金七弦琴', kind: '神器', slot: 'weapon', own: 'apollo', icon: '琴', color: '#ffb030', from: '希臘神話',
+    d: '赫爾墨斯用龜殼做來賠罪的琴：被動回的生命多 2；阿波羅的治療每一下多回 2。' },
+  ex_poseidon: { n: '三叉戟', kind: '神器', slot: 'weapon', own: 'poseidon', icon: '叉', color: '#3090e0', from: '希臘神話',
+    d: '一敲就能讓地面裂開、湧出泉水：大海嘯每多一個敵人再多 +1。' },
+  ex_guanyin: { n: '楊柳淨瓶', kind: '神器', slot: 'weapon', own: 'guanyin', icon: '瓶', color: '#a0f0d0', from: '佛教',
+    d: '插著楊柳枝的白玉瓶：補滿溢出變成的護盾加倍；每輪開始全隊回 1 生命。' },
+  ex_ra: { n: '眼鏡蛇日輪', kind: '神器', slot: 'weapon', own: 'ra', icon: '輪', color: '#ff7020', from: '埃及神話',
+    d: '盤著眼鏡蛇的太陽圓盤：白天每一下再多 2；黑夜打中的敵人燃燒 2 輪。' },
+  ex_isis: { n: '生命之符', kind: '神器', slot: 'weapon', own: 'isis', icon: '☥', color: '#60a0ff', from: '埃及神話',
+    d: '環形十字的護身符：救回隊友多給 6 護盾；伊西斯的治療每一下多回 3。' },
+  ex_quetzal: { n: '綠咬鵑羽冠', kind: '神器', slot: 'weapon', own: 'quetzal', icon: '羽', color: '#40d0a0', from: '阿茲特克神話',
+    d: '用最珍貴的綠色長羽毛做的頭冠：每穿過一位隊友，每一下再多 +1。' },
+  ex_maui: { n: '魔法魚鉤', kind: '神器', slot: 'weapon', own: 'maui', icon: '鉤', color: '#d08040', from: '玻里尼西亞神話',
+    d: '用祖母的下顎骨做的魚鉤：瑪烏伊每一下 +2 傷害。' },
+  ex_lucifer: { n: '晨星王冠', kind: '邪物', slot: 'weapon', own: 'lucifer', icon: '冠', color: '#c8a0ff', from: '基督教傳說',
+    d: '墮落前戴的光之王冠：傲慢發動時每一下再多 3。代價：每輪開始扣 1 生命。', roundCost: 1 },
+  ex_beelzebub: { n: '蒼蠅王權杖', kind: '邪物', slot: 'weapon', own: 'beelzebub', icon: '蠅', color: '#a0b040', from: '基督教傳說',
+    d: '停滿蒼蠅的權杖：每輪開始蒼蠅每口多 1 傷害。代價：每輪開始扣 1 生命。', roundCost: 1 },
+  ex_cerberus: { n: '蜂蜜蛋糕', kind: '邪物', slot: 'weapon', own: 'cerberus', icon: '糕', color: '#d04020', from: '希臘神話',
+    d: '下冥府的人拿來餵牠的蛋糕，吃了更有力：另外兩顆頭每口多 2 傷害。代價：每輪開始扣 1 生命。', roundCost: 1 },
+  ex_lilith: { n: '夜梟羽扇', kind: '邪物', slot: 'weapon', own: 'lilith', icon: '梟', color: '#d04090', from: '猶太傳說',
+    d: '夜梟羽毛做的扇子：莉莉絲打恐懼中的敵人每一下 +3。代價：每輪開始扣 1 生命。', roundCost: 1 },
+  ex_loki: { n: '槲寄生之箭', kind: '邪物', slot: 'weapon', own: 'loki', icon: '箭', color: '#40c060', from: '北歐神話',
+    d: '射死光明之神巴德爾的那支箭：洛基打錯亂中的敵人每一下 +5。代價：每輪開始扣 1 生命。', roundCost: 1 },
+  ex_daji: { n: '千年狐珠', kind: '邪物', slot: 'weapon', own: 'daji', icon: '珠', color: '#ff70b0', from: '封神演義',
+    d: '狐狸精修煉千年的內丹：妲己每打中一下狐尾多 +1。代價：每輪開始扣 1 生命。', roundCost: 1 },
+  ex_babayaga: { n: '石臼與杵', kind: '邪物', slot: 'weapon', own: 'babayaga', icon: '臼', color: '#a08060', from: '斯拉夫民間故事',
+    d: '她坐著飛來飛去的石臼：小屋每腳多 3 傷害；巴巴雅嘎每一下 +2。代價：每輪開始扣 1 生命。', roundCost: 1 },
+  ex_mosinaa: { n: '紅色小帽', kind: '邪物', slot: 'weapon', own: 'mosinaa', icon: '帽', color: '#70a040', from: '臺灣民間傳說',
+    d: '見過魔神仔的人都說他戴著紅帽子：迷途少 1 層就能牽走。代價：每輪開始扣 1 生命。', roundCost: 1 },
+  ex_kappa: { n: '小黃瓜', kind: '邪物', slot: 'weapon', own: 'kappa', icon: '瓜', color: '#40b0a0', from: '日本妖怪傳說',
+    d: '河童最愛吃的東西：每輪開始碟水多 +1。代價：每輪開始扣 1 生命。', roundCost: 1 },
+  ex_llorona: { n: '濕透的白紗', kind: '邪物', slot: 'weapon', own: 'llorona', icon: '紗', color: '#90b0e8', from: '拉丁美洲都市傳說',
+    d: '從河裡撈起來永遠不會乾的頭紗：打恐懼中的敵人每一下再多 3。代價：每輪開始扣 1 生命。', roundCost: 1 },
 };
 // 等級：白・普通、綠・精良、藍・優良、紫・卓越、橘・傳說。專屬兵器都是傳說；color 改成等級的顏色，原本的顏色留給線（line）
 const TIER = [{ n: '普通', c: '#e6e6e6' }, { n: '精良', c: '#5ad16a' }, { n: '優良', c: '#4aa0ff' }, { n: '卓越', c: '#b673ff' }, { n: '傳說', c: '#ff9a30' }];
@@ -1919,6 +2480,11 @@ function gearResults(h, res) {
   if (wears(h, 'ex_change') && h.res >= (h.cap || 4)) res = res.map((s) => (s.heal ? { ...s, heal: s.heal + 4 } : s));
   if (wears(h, 'ex_odin')) res = res.map((s) => (s.dmg && s.u.side === 'enemy' && s.u.exposed ? { ...s, dmg: s.dmg + 4 } : s));
   if (wears(h, 'ex_tigergranny')) res = res.map((s) => (s.dmg && s.u.side === 'enemy' ? { ...s, dmg: s.dmg + 3 } : s));
+  if (wears(h, 'ex_caishen') || wears(h, 'ex_babayaga')) res = res.map((s) => (s.dmg && s.u.side === 'enemy' ? { ...s, dmg: s.dmg + 2 } : s));
+  if (wears(h, 'ex_apollo')) res = res.map((s) => (s.heal ? { ...s, heal: s.heal + 2 } : s));
+  if (wears(h, 'ex_isis')) res = res.map((s) => (s.heal ? { ...s, heal: s.heal + 3 } : s));
+  if (wears(h, 'ex_lilith')) res = res.map((s) => (s.dmg && s.u.side === 'enemy' && s.u.fear ? { ...s, dmg: s.dmg + 3 } : s));
+  if (wears(h, 'ex_loki')) res = res.map((s) => (s.dmg && s.u.side === 'enemy' && s.u.confused ? { ...s, dmg: s.dmg + 5 } : s));
   const foeHit = (s) => s.dmg && s.u.side === 'enemy';
   const plus = gstat(h, 'dmg') + (freeShape(sk) && (wears(h, 'kusanagi') || wears(h, 'tsuchigumo')) ? 4 : 0) + ((sk.shape === 'circle' || sk.shape === 'tap') && wears(h, 'vajra') ? 5 : 0);
   if (plus) res = res.map((s) => (foeHit(s) && !s.clone ? { ...s, dmg: s.dmg + plus } : s));
@@ -2033,6 +2599,8 @@ function gearNewRound(first) {
   }
   // 花布頭巾：每輪開始虎姑婆得 4 護盾
   for (const h of heroes) if (!h.dead && wears(h, 'ex_tigergranny')) apply({ u: h, shield: 4 });
+  // 楊柳淨瓶：每輪開始全隊回 1
+  for (const h of heroes) if (!h.dead && wears(h, 'ex_guanyin')) for (const a of heroes) if (!a.dead) apply({ u: a, heal: 1 });
   // 井中銅符：每輪開始全隊回 2
   for (const h of heroes) if (!h.dead && wears(h, 'ex_mazu')) for (const a of heroes) if (!a.dead) apply({ u: a, heal: 2 });
   // 邪物的代價：每輪開始扣生命（不會扣到倒下）
@@ -2405,7 +2973,7 @@ function statusRows(u) {
     if (u.mark) r.push(['七日之期', '被八尺大人標記，整層都在：受到每一下攻擊都 +2。']);
     if (u.lost) r.push([`迷途 ${u.lost}/5`, '疊到 5 層就迷路，下次行動改打自己的同伴。']);
     if (u.mad) r.push([`瘋狂 ${u.mad}/${run.madCap}`, `被克蘇魯侵蝕，整層都在：每輪開始受 ${run.madDmg * u.mad} 傷害。克蘇魯的從深海甦醒每層多 4 傷害。`]);
-    if (u.exposed) r.push(['現出原形', `被火眼金睛或奧丁的渡鴉看穿，到下一輪為止：受到每一下攻擊 +${run.exposeDmg}。`]);
+    if (u.exposed) r.push(['現出原形', `被火眼金睛、奧丁的渡鴉或雅典娜的貓頭鷹看穿，到下一輪為止：受到每一下攻擊 +${run.exposeDmg}。`]);
     if (u.book) r.push(['生死簿', '被閻羅王寫上名字，整層都在：一般敵人生命掉到兩成以下直接勾銷。']);
   }
   return r;
@@ -3331,7 +3899,7 @@ function updateUi() {
     const tal = talentsHit(), cx = crossings();
     tip(`「${sk.name}」會打 ${results().filter((x) => x.u.side === 'enemy' && x.dmg && !x.cross).length} 下（${new Set(hits.filter((u) => u.side === 'enemy')).size} 個敵人）${tal.length ? `，觸發天賦 <b>${tal.map((t) => t.name + '・' + t.talent.n).join('、')}</b>` : ''}${cx.length ? `，<b>紅線交會 ${cx.length} 處</b>${sk.xc ? `（交會加成 ×${cx.length}：${sk.xc.d}）` : ''}` : ''}。${sk.shape === 'tap' && hits.length < sk.max ? '可以繼續點，' : ''}${saves.length ? `，<b>救回 ${saves.map((u) => u.name).join('、')}</b>` : ''}。滿意就按出招，不滿意按重畫。`);
   }
-  else if (saves.length) tip(`這一筆會<b>救回 ${saves.map((u) => u.name).join('、')}</b>（回一半生命）。按出招就救。`);
+  else if (saves.length) tip(`這一筆會<b>救回 ${saves.map((u) => u.name).join('、')}</b>（${hero().saveHp ? '回滿生命' : '回一半生命'}）。按出招就救。`);
   else if (path.length > 1) tip(`這條線沒有碰到目標。可以按重畫再來，或按「${passText()}」${passText() === '往前衝' ? '沿著線跑過去，這手不出招' : '把這一手讓給下一位'}。`);
   else tip(`${hero().name}現在沒有能用的招，按「跳過這手」。`);
 }
