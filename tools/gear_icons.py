@@ -18,6 +18,9 @@ SHEETS.append((3, 2, 'ex_change ex_odin ex_tigergranny ex_cthulhu ex_bloodymary'
 # 2026-12-26 新增的 16 件衣甲・飾品・法寶（gear-8 神器、gear-9 邪物）
 SHEETS.append((4, 2, 'rattan magatama dingfeng achilles jingping brisingamen goldmail grail', '8'))
 SHEETS.append((4, 2, 'voodoo jiangshi tarot soulbanner headless fangs reaper deadbook', '9'))
+# 第四批角色的專屬兵器（gear-b4a 神族、gear-b4b 魔族，最後兩格空）
+SHEETS.append((4, 3, 'ex_caishen ex_zeus ex_athena ex_apollo ex_poseidon ex_guanyin ex_ra ex_isis ex_quetzal ex_maui', 'b4a'))
+SHEETS.append((4, 3, 'ex_lucifer ex_beelzebub ex_cerberus ex_lilith ex_loki ex_daji ex_babayaga ex_mosinaa ex_kappa ex_llorona', 'b4b'))
 S, COLS = 48, 8
 
 
