@@ -1195,7 +1195,8 @@ function perksOf(id, lv, picks) {
 }
 // 交會加成：這招的線每交會一處，額外的效果（寫進招式說明）
 for (const H of Object.values(HEROES)) for (const sk of H.skills) if (sk.xc) sk.desc += `<b>交會加成</b>：每交會一處，${sk.xc.d}。`;
-const ALL_IDS = Object.keys(HEROES);
+// 還沒有圖的神魔先不讓人選（新一批角色程式先寫好、圖還沒畫完時）
+const ALL_IDS = Object.keys(HEROES).filter((id) => typeof ART === 'undefined' || ART[id]);
 // 敵人：都是都市傳說或怪物（60 位可玩神魔不會拿來當敵人）。elite 精英、boss 魔王（精英和魔王不會被嘲諷、不會被直接帶走）
 // chains 拉幾條鎖鏈、gaze 改用凝視打全隊的機率、twice 一次打兩下、armor 每一下少受的傷害、judge 每 3 次行動審判全隊
 const FOES = {
@@ -2162,7 +2163,7 @@ const EQ = ['weapon', 'armor', 'trinket', 'charm'];
 const EQ_NAME = { ...SLOT };
 const slotType = (sl) => sl.replace(/\d+$/, '');
 const BAG_MAX = 30;
-const SIDE = Object.fromEntries(ALL_IDS.map((id) => [id, HEROES[id].faith]));
+const SIDE = Object.fromEntries(Object.keys(HEROES).map((id) => [id, HEROES[id].faith]));
 const GEAR = {
   ex_guangong: { n: '青龍偃月刀', kind: '神器', slot: 'weapon', own: 'guangong', icon: '青', color: '#40d070', from: '三國演義',
     d: '過關斬將：直線每砍死一個敵人，線就再往前多斬一段。直線招式傷害 +3。' },
