@@ -425,13 +425,13 @@ const JOB_ART = {
   daji: { mark: 'tail', atk: 's1', melee: false, color: '#ff70b0', h: 86, w: {idle: 95, walk: 89, hurt: 94, s1: 131, s2: 105, ult: 104} },
   'daji-ex': { mark: 'tail', atk: 's1', melee: false, color: '#ff70b0', h: 86, w: {idle: 106, walk: 103, hurt: 102, s1: 131, s2: 110, ult: 112} },
   babayaga: { mark: 'skull', atk: 's1', melee: true, color: '#a08060', h: 86, w: {idle: 109, walk: 117, hurt: 117, s1: 124, s2: 120, ult: 145} },
-  'babayaga-ex': { mark: 'skull', atk: 's1', melee: true, color: '#a08060', h: 86, w: {idle: 109, walk: 115, hurt: 112, s1: 118, s2: 121, ult: 135} },
+  'babayaga-ex': { mark: 'skull', atk: 's1', melee: true, color: '#a08060', h: 86, w: {idle: 113, walk: 112, hurt: 113, s1: 118, s2: 121, ult: 135} },
   mosinaa: { mark: 'grass', atk: 's1', melee: true, color: '#70a040', h: 86, w: {idle: 79, walk: 82, hurt: 92, s1: 117, s2: 119, ult: 121} },
-  'mosinaa-ex': { mark: 'grass', atk: 's1', melee: true, color: '#70a040', h: 86, w: {idle: 87, walk: 88, hurt: 94, s1: 126, s2: 119, ult: 132} },
+  'mosinaa-ex': { mark: 'grass', atk: 's1', melee: true, color: '#70a040', h: 86, w: {idle: 80, walk: 83, hurt: 92, s1: 112, s2: 124, ult: 121} },
   kappa: { mark: 'dish', atk: 's1', melee: true, color: '#40b0a0', h: 86, w: {idle: 76, walk: 73, hurt: 77, s1: 89, s2: 94, ult: 92} },
   'kappa-ex': { mark: 'dish', atk: 's1', melee: true, color: '#40b0a0', h: 86, w: {idle: 93, walk: 81, hurt: 84, s1: 105, s2: 118, ult: 99} },
-  llorona: { mark: 'tear', atk: 's1', melee: false, color: '#90b0e8', h: 86, w: {idle: 65, walk: 72, hurt: 81, s1: 97, s2: 105, ult: 106} },
-  'llorona-ex': { mark: 'tear', atk: 's1', melee: false, color: '#90b0e8', h: 86, w: {idle: 92, walk: 89, hurt: 93, s1: 120, s2: 108, ult: 118} },
+  llorona: { mark: 'tear', atk: 's1', melee: false, color: '#90b0e8', h: 86, w: {idle: 78, walk: 78, hurt: 81, s1: 106, s2: 100, ult: 105} },
+  'llorona-ex': { mark: 'tear', atk: 's1', melee: false, color: '#90b0e8', h: 86, w: {idle: 85, walk: 87, hurt: 91, s1: 96, s2: 103, ult: 109} },
   // ── 第四批 JOB_ART 完 ──
   // 拿專屬兵器的樣子（裝備專屬兵器時換這套）
   'yuelao-ex': { mark: 'heart', atk: 's1', melee: false, color: '#ff5c8d', h: 82, w: { idle: 48, walk: 60, hurt: 85, s1: 84, s2: 74, ult: 86 } },
@@ -494,7 +494,7 @@ function artAnim(job, name) {
 }
 
 // 圖檔更新時改這個，手機才不會一直用快取的舊圖
-const ASSET_V = '20261226h';
+const ASSET_V = '20261226i';
 const ArtImages = {};
 function artSheet(job, sheet) {
   const a = ART[job], spec = a && a.sheets[sheet];
