@@ -385,6 +385,12 @@ const JOB_ART = {
   mazu: { mark: 'wave', atk: 's1', melee: false, color: '#ff6a80', h: 82, w: { idle: 71, walk: 70, hurt: 99, s1: 126, s2: 110, ult: 121 } },
   yama: { mark: 'book', atk: 's1', melee: false, color: '#8a70ff', h: 82, w: { idle: 91, walk: 90, hurt: 109, s1: 137, s2: 151, ult: 140 } },
   kuchisake: { mark: 'scissors', atk: 's1', melee: true, color: '#f06070', h: 82, w: { idle: 91, walk: 92, hurt: 105, s1: 111, s2: 93, ult: 145 } },
+  // 第三批
+  change: { mark: 'moon', atk: 's1', melee: false, color: '#c8d4ff', h: 84, w: { idle: 81, walk: 82, hurt: 93, s1: 111, s2: 85, ult: 106 } },
+  odin: { mark: 'raven', atk: 's1', melee: false, color: '#8fb0e8', h: 84, w: { idle: 70, walk: 81, hurt: 83, s1: 110, s2: 101, ult: 87 } },
+  tigergranny: { mark: 'claw', atk: 's1', melee: true, color: '#e8923a', h: 84, w: { idle: 87, walk: 92, hurt: 94, s1: 104, s2: 120, ult: 90 } },
+  cthulhu: { mark: 'tentacle', atk: 's1', melee: true, color: '#3fb8a0', h: 84, w: { idle: 76, walk: 80, hurt: 83, s1: 116, s2: 105, ult: 106 } },
+  bloodymary: { mark: 'mirror', atk: 's1', melee: false, color: '#e03a5a', h: 84, w: { idle: 96, walk: 98, hurt: 103, s1: 116, s2: 81, ult: 110 } },
   // 拿專屬兵器的樣子（裝備專屬兵器時換這套）
   'yuelao-ex': { mark: 'heart', atk: 's1', melee: false, color: '#ff5c8d', h: 82, w: { idle: 48, walk: 60, hurt: 85, s1: 84, s2: 74, ult: 86 } },
   'guangong-ex': { mark: 'crescent', atk: 's1', melee: true, color: '#40d070', h: 82, w: { idle: 100, walk: 103, hurt: 114, s1: 125, s2: 92, ult: 150 } },
@@ -495,6 +501,11 @@ const MARKS = {
   wave: { color: '#60b0ff', light: '#e0f4ff', rows: ['.xx...', 'x..x..', '...xx.', 'xxxxxx'] },
   book: { color: '#c03040', light: '#fff0d0', rows: ['xx.xx', 'xxxxx', 'xxxxx', 'xx.xx'] },
   scissors: { color: '#c0c0c8', light: '#ffffff', rows: ['x...x', '.x.x.', '..x..', 'xx.xx', 'xx.xx'] },
+  moon: { color: '#e8ecff', light: '#ffffff', rows: ['.xx.', 'xx..', 'x...', 'xx..', '.xx.'] },
+  raven: { color: '#303848', light: '#8fb0e8', rows: ['..xx.', '.xxxx', 'xxxx.', '.xxx.', 'x.x..'] },
+  claw: { color: '#ff9a40', light: '#fff0c0', rows: ['x.x.x', 'x.x.x', '.x.x.', '.x.x.'] },
+  tentacle: { color: '#3fb8a0', light: '#c0fff0', rows: ['.x.x.', 'x.x.x', 'x.x.x', '.x.x.', 'x...x'] },
+  mirror: { color: '#d0a040', light: '#e0f0ff', rows: ['.xxx.', 'x...x', 'x...x', '.xxx.', '..x..'] },
 };
 function drawMark(g, name, x, y, s, alpha = 1) {
   const m = MARKS[name];
