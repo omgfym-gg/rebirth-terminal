@@ -420,6 +420,10 @@ const JOB_ART = {
   'cerberus-ex': { mark: 'paw', atk: 's1', melee: true, color: '#d04020', h: 86, w: {idle: 82, walk: 84, hurt: 82, s1: 93, s2: 119, ult: 120} },
   lilith: { mark: 'bat', atk: 's1', melee: true, color: '#d04090', h: 86, w: {idle: 82, walk: 81, hurt: 90, s1: 113, s2: 120, ult: 115} },
   'lilith-ex': { mark: 'bat', atk: 's1', melee: true, color: '#d04090', h: 86, w: {idle: 111, walk: 112, hurt: 117, s1: 135, s2: 121, ult: 133} },
+  loki: { mark: 'dagger', atk: 's1', melee: true, color: '#40c060', h: 86, w: {idle: 86, walk: 85, hurt: 89, s1: 119, s2: 148, ult: 102} },
+  'loki-ex': { mark: 'dagger', atk: 's1', melee: true, color: '#40c060', h: 86, w: {idle: 88, walk: 89, hurt: 92, s1: 128, s2: 147, ult: 121} },
+  daji: { mark: 'tail', atk: 's1', melee: false, color: '#ff70b0', h: 86, w: {idle: 95, walk: 89, hurt: 94, s1: 131, s2: 105, ult: 104} },
+  'daji-ex': { mark: 'tail', atk: 's1', melee: false, color: '#ff70b0', h: 86, w: {idle: 106, walk: 103, hurt: 102, s1: 131, s2: 110, ult: 112} },
   // ── 第四批 JOB_ART 完 ──
   // 拿專屬兵器的樣子（裝備專屬兵器時換這套）
   'yuelao-ex': { mark: 'heart', atk: 's1', melee: false, color: '#ff5c8d', h: 82, w: { idle: 48, walk: 60, hurt: 85, s1: 84, s2: 74, ult: 86 } },
