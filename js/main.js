@@ -99,6 +99,7 @@ const Game = {
       regulars: { zhang: { act: 0, choices: [] }, kai: { act: 0, choices: [] } },
       life: null,
       opening: 'quit', // 開場（依前作結局）
+      tale: { clue: 0, seen: {} }, // 劇情變化：主線線索進度、看過哪些台詞（js/tale.js）
       ended: false,
     };
   },
@@ -108,6 +109,7 @@ const Game = {
       const raw = localStorage.getItem(SAVE_KEY);
       if (raw) this.save = JSON.parse(raw);
     } catch (e) { this.save = null; }
+    if (this.save) Tale.ensure(this.save);
     this.regItems();
   },
 
@@ -135,6 +137,17 @@ const Game = {
 
   get lifeNo() { return this.save.history.length + 1; },
   get glitch() { return this.save.history.length; },
+
+  // 劇情用的情境：這一世（或剛結束那一世）是誰、哪一族、上一世怎麼死
+  taleCtx(hero, form) {
+    const s = this.save, h = s.history, last = h[h.length - 1], H = HEROES[hero], P = last && HEROES[last.hero];
+    return {
+      n: this.lifeNo, id: hero, H: H ? H.name : '', faith: H ? H.faith : '', form, opening: s.opening,
+      last, P: P ? P.name : '', lastFaith: P ? P.faith : '', F: last ? last.floor : 0,
+      died: !!last && last.outcome !== 'victory', D: last ? last.floor + 1 : 0,
+      debt: s.debt, nature: s.nature, best: Math.max(0, ...h.map((r) => r.floor || 0)),
+    };
+  },
 
   lvOf(id) { return this.save.lv[id] || { lv: 1, exp: 0 }; },
   // 這一世這條路給的神魔：本質偏得深的那條路多一位
@@ -424,7 +437,7 @@ const Game = {
       ORIGINS[hero] ? `${H.name}：${ORIGINS[hero][1]}` : `${H.name}・${H.role}`,
       ...party.slice(1).map((m) => m.tag === TAGS.shadow ? `第 ${m.life} 世的你，${HEROES[m.id].name}的影子，站到了你身後。` : `終端派來的同事${HEROES[m.id].name}朝你點點頭。`),
       ...lines,
-      '月老把紅線重新繫在你的手腕上：「去吧，死了線會把你拉回來。」',
+      ...Tale.counter(s, this.taleCtx(hero, form)),
       `眼前是結算塔。這一世爬十層：第 5 層有樓層主管，第 10 層有魔王，第 3、6、9 層有精英。`,
     ], () => this.fight(), { speaker: '月老・轉生櫃台', sprite: FORMS[form].sprite });
   },
@@ -523,6 +536,10 @@ const Game = {
     if (f >= LIFE_FLOORS && (L.diff || 0) >= (s.diffMax || 0)) { s.diffMax = (L.diff || 0) + 1; lines.push(`結算塔更深處的門打開了：下一世可以挑戰深度 ${s.diffMax + 1}（敵人更強，掉寶更好）。`); }
     const rec = this.debtRecord();
     if (rec) lines.push(rec);
+    // 塔裡的見聞：依今世是誰、哪一族、前作開場挑一句；第 5、10 層換成主管、殘骸倒下的樣子
+    const tc = { ...this.taleCtx(L.hero, L.form), F: f };
+    if (f === 5) { const t = Tale.manager(s, tc); if (t) lines.push(t); }
+    else if (f < LIFE_FLOORS && floorKind(f) === 'normal' && Math.random() < 0.7) { const t = Tale.sight(s, tc); if (t) lines.push(t); }
     // 解約開場：第一次爬到第 7 層想起名字
     if (s.opening === 'quit' && f === 7 && !s.nameBack) { s.nameBack = true; s.fragments += 8; lines.push('第七層。你突然想起了自己的名字，還有簽合約那天的天氣。（記憶碎片 +8）'); }
     // 經驗給今世和派遣同事；前世之影停在死前的等級
@@ -543,7 +560,12 @@ const Game = {
     const kind = floorKind(f);
     const next = () => {
       Redline.hideBox();
-      if (f >= LIFE_FLOORS) return this.story([...lines, '殘骸散成了灰。往上的樓梯被紅線封住，這一世只能爬到這裡。'], () => this.victory(), { speaker: '結算塔' });
+      if (f >= LIFE_FLOORS) {
+        const rk = (this.floorKeys || []).find((k) => /^remnant_/.test(k)), R = rk && HEROES[rk.slice(8)];
+        const end = Tale.remnant(s, { ...tc, R: R ? R.name : '', sameFaith: R && R.faith === HEROES[L.hero].faith }) || '殘骸散成了灰。往上的樓梯被紅線封住，這一世只能爬到這裡。';
+        this.persist();
+        return this.story([...lines, end], () => this.victory(), { speaker: '結算塔' });
+      }
       // 下一層之前的岔路：隨機兩條選一條
       const two = shuffle(Object.keys(EVENTS)).slice(0, 2);
       lines.push('往上的樓梯分成了兩條路。');
@@ -643,7 +665,7 @@ const Game = {
       return go(['箱子張開嘴，咬了每個人一口。', '全隊失去兩成生命。']);
     }
     if (kind === 'lost') {
-      return this.story(['一個透明的上班族一直在找出口。', '「請問……打卡機在哪裡？我今天好像還沒下班。」'], null, {
+      return this.story(Tale.lost(), null, {
         speaker: EVENTS.lost.name,
         choices: [
           { label: '幫忙：帶他到樓梯口', action: () => { s.nature = clampNature(s.nature - 5); s.fragments += 3; go(['他說謝謝，然後慢慢消失在樓梯上。', '（記憶碎片 +3，靈魂偏向秩序）']); } },
@@ -655,12 +677,8 @@ const Game = {
   },
 
   victory() {
-    this.story([
-      '你從塔頂走出來的時候，人間已經過了好多年。',
-      '你在那裡老去，安靜地壽終正寢。',
-      '然後，熟悉的日光燈又亮了起來。',
-      '「歡迎回來。」',
-    ], () => this.die('victory', null), { speaker: '人間' });
+    const form = this.save.life.form;
+    this.story(Tale.oldAge(form), () => this.die('victory', null), { speaker: form === 'angel' ? '天界' : form === 'demon' ? '地獄' : '人間' });
   },
 
   // ───────── 死亡與結算 ─────────
@@ -690,7 +708,7 @@ const Game = {
       `形態：${FORMS[L.form].name}　今世：${H.name} Lv.${lv}`,
       `爬到：第 ${L.floor} 層（共 ${LIFE_FLOORS} 層）　擊倒：${L.kills}`,
       cause ? `倒在：${cause}` : '死因：天年已盡',
-      outcome === 'victory' ? '你壽終正寢。' : '全隊倒下。手腕上的紅線一緊，把你的靈魂拉回了塔底。',
+      outcome === 'victory' ? '你壽終正寢。' : (Tale.fall(s, { ...this.taleCtx(L.hero, L.form), D: L.floor + 1 }) || '全隊倒下。手腕上的紅線一緊，把你的靈魂拉回了塔底。'),
       `獲得記憶碎片 ${frag}。`,
       ...(paid ? [`壽終正寢，因果債 -${paid}。`] : []),
       `${H.name}會以「前世之影」的身分，在之後的轉生陪著你。`,
@@ -703,9 +721,23 @@ const Game = {
     const steps = [];
     const reg = this.nextRegular();
     if (reg) steps.push((next) => this.regularScene(reg, next));
+    steps.push((next) => this.taleScene(next));
     if (s.history.length >= 6 && !s.truthRevealed) steps.push((next) => this.revealTruth(next));
     const run = () => { const f = steps.shift(); if (f) f(run); else this.showTerminal(); };
     run();
+  },
+
+  // 死後在終端的一幕：主線線索（爬得夠高才看得到下一條，依剛死那一世的族別換說法），沒有新線索就是小插曲
+  taleScene(next) {
+    const s = this.save, last = s.history[s.history.length - 1], H = HEROES[last.hero];
+    // {P}＝剛死的那一世的神魔（小插曲裡出現的是祂的影子）
+    const ctx = { ...this.taleCtx(last.hero, last.form), n: last.life, F: last.floor, floor: last.floor, outcome: last.outcome,
+      prev: last, P: H ? H.name : '', prevFaith: H ? H.faith : '' };
+    const sc = Tale.afterLife(s, ctx);
+    this.persist();
+    if (!sc) return next();
+    const lines = sc.clue ? [...sc.lines, `（主線線索 ${sc.clue}/${Tale.CLUES.length}）`] : sc.lines;
+    this.story(lines, next, { speaker: sc.speaker, glitch: this.glitch - 1 });
   },
 
   nextRegular() {
