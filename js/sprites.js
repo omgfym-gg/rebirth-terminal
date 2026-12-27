@@ -391,6 +391,48 @@ const JOB_ART = {
   tigergranny: { mark: 'claw', atk: 's1', melee: true, color: '#e8923a', h: 84, w: { idle: 87, walk: 92, hurt: 94, s1: 104, s2: 120, ult: 90 } },
   cthulhu: { mark: 'tentacle', atk: 's1', melee: true, color: '#3fb8a0', h: 84, w: { idle: 76, walk: 80, hurt: 83, s1: 116, s2: 105, ult: 106 } },
   bloodymary: { mark: 'mirror', atk: 's1', melee: false, color: '#e03a5a', h: 84, w: { idle: 96, walk: 98, hurt: 103, s1: 116, s2: 81, ult: 110 } },
+  // ── 第四批 JOB_ART ──
+  caishen: { mark: 'coin', atk: 's1', melee: false, color: '#ffd040', h: 86, w: {idle: 58, walk: 63, hurt: 83, s1: 97, s2: 85, ult: 85} },
+  'caishen-ex': { mark: 'coin', atk: 's1', melee: false, color: '#ffd040', h: 86, w: {idle: 76, walk: 78, hurt: 85, s1: 102, s2: 89, ult: 94} },
+  zeus: { mark: 'bolt', atk: 's1', melee: false, color: '#80c8ff', h: 86, w: {idle: 61, walk: 59, hurt: 81, s1: 90, s2: 115, ult: 98} },
+  'zeus-ex': { mark: 'bolt', atk: 's1', melee: false, color: '#80c8ff', h: 86, w: {idle: 67, walk: 64, hurt: 78, s1: 106, s2: 116, ult: 121} },
+  athena: { mark: 'owl', atk: 's1', melee: true, color: '#c0c8e0', h: 86, w: {idle: 61, walk: 61, hurt: 90, s1: 103, s2: 77, ult: 107} },
+  'athena-ex': { mark: 'owl', atk: 's1', melee: true, color: '#c0c8e0', h: 86, w: {idle: 73, walk: 72, hurt: 89, s1: 92, s2: 84, ult: 121} },
+  apollo: { mark: 'lyre', atk: 's1', melee: false, color: '#ffb030', h: 86, w: {idle: 72, walk: 69, hurt: 77, s1: 109, s2: 72, ult: 92} },
+  'apollo-ex': { mark: 'lyre', atk: 's1', melee: false, color: '#ffb030', h: 86, w: {idle: 78, walk: 74, hurt: 80, s1: 108, s2: 80, ult: 93} },
+  poseidon: { mark: 'trident', atk: 's1', melee: true, color: '#3090e0', h: 86, w: {idle: 70, walk: 74, hurt: 85, s1: 99, s2: 96, ult: 110} },
+  'poseidon-ex': { mark: 'trident', atk: 's1', melee: true, color: '#3090e0', h: 86, w: {idle: 74, walk: 73, hurt: 81, s1: 107, s2: 84, ult: 110} },
+  guanyin: { mark: 'lotus', atk: 's1', melee: false, color: '#a0f0d0', h: 86, w: {idle: 68, walk: 77, hurt: 87, s1: 95, s2: 96, ult: 96} },
+  'guanyin-ex': { mark: 'lotus', atk: 's1', melee: false, color: '#a0f0d0', h: 86, w: {idle: 69, walk: 78, hurt: 88, s1: 92, s2: 95, ult: 101} },
+  ra: { mark: 'disk', atk: 's1', melee: false, color: '#ff7020', h: 86, w: {idle: 55, walk: 55, hurt: 81, s1: 119, s2: 74, ult: 105} },
+  'ra-ex': { mark: 'disk', atk: 's1', melee: false, color: '#ff7020', h: 86, w: {idle: 64, walk: 64, hurt: 86, s1: 106, s2: 92, ult: 101} },
+  isis: { mark: 'wings', atk: 's1', melee: false, color: '#60a0ff', h: 86, w: {idle: 97, walk: 101, hurt: 95, s1: 121, s2: 100, ult: 109} },
+  'isis-ex': { mark: 'wings', atk: 's1', melee: false, color: '#60a0ff', h: 86, w: {idle: 97, walk: 101, hurt: 95, s1: 126, s2: 109, ult: 120} },
+  quetzal: { mark: 'feather', atk: 's1', melee: true, color: '#40d0a0', h: 86, w: {idle: 75, walk: 75, hurt: 81, s1: 101, s2: 106, ult: 89} },
+  'quetzal-ex': { mark: 'feather', atk: 's1', melee: true, color: '#40d0a0', h: 86, w: {idle: 91, walk: 91, hurt: 95, s1: 116, s2: 119, ult: 100} },
+  maui: { mark: 'hook', atk: 's1', melee: true, color: '#d08040', h: 86, w: {idle: 49, walk: 50, hurt: 81, s1: 96, s2: 116, ult: 131} },
+  'maui-ex': { mark: 'hook', atk: 's1', melee: true, color: '#d08040', h: 86, w: {idle: 62, walk: 70, hurt: 87, s1: 106, s2: 87, ult: 130} },
+  lucifer: { mark: 'star', atk: 's1', melee: true, color: '#c8a0ff', h: 86, w: {idle: 102, walk: 99, hurt: 106, s1: 116, s2: 103, ult: 132} },
+  'lucifer-ex': { mark: 'star', atk: 's1', melee: true, color: '#c8a0ff', h: 86, w: {idle: 106, walk: 97, hurt: 104, s1: 120, s2: 98, ult: 145} },
+  beelzebub: { mark: 'fly', atk: 's1', melee: false, color: '#a0b040', h: 86, w: {idle: 81, walk: 95, hurt: 87, s1: 128, s2: 127, ult: 108} },
+  'beelzebub-ex': { mark: 'fly', atk: 's1', melee: false, color: '#a0b040', h: 86, w: {idle: 101, walk: 105, hurt: 106, s1: 130, s2: 124, ult: 108} },
+  cerberus: { mark: 'paw', atk: 's1', melee: true, color: '#d04020', h: 86, w: {idle: 82, walk: 85, hurt: 81, s1: 111, s2: 118, ult: 120} },
+  'cerberus-ex': { mark: 'paw', atk: 's1', melee: true, color: '#d04020', h: 86, w: {idle: 82, walk: 84, hurt: 82, s1: 93, s2: 119, ult: 120} },
+  lilith: { mark: 'bat', atk: 's1', melee: true, color: '#d04090', h: 86, w: {idle: 82, walk: 81, hurt: 90, s1: 113, s2: 120, ult: 115} },
+  'lilith-ex': { mark: 'bat', atk: 's1', melee: true, color: '#d04090', h: 86, w: {idle: 111, walk: 112, hurt: 117, s1: 135, s2: 121, ult: 133} },
+  loki: { mark: 'dagger', atk: 's1', melee: true, color: '#40c060', h: 86, w: {idle: 86, walk: 85, hurt: 89, s1: 119, s2: 148, ult: 102} },
+  'loki-ex': { mark: 'dagger', atk: 's1', melee: true, color: '#40c060', h: 86, w: {idle: 88, walk: 89, hurt: 92, s1: 128, s2: 147, ult: 121} },
+  daji: { mark: 'tail', atk: 's1', melee: false, color: '#ff70b0', h: 86, w: {idle: 95, walk: 89, hurt: 94, s1: 131, s2: 105, ult: 104} },
+  'daji-ex': { mark: 'tail', atk: 's1', melee: false, color: '#ff70b0', h: 86, w: {idle: 106, walk: 103, hurt: 102, s1: 131, s2: 110, ult: 112} },
+  babayaga: { mark: 'skull', atk: 's1', melee: true, color: '#a08060', h: 86, w: {idle: 109, walk: 117, hurt: 117, s1: 124, s2: 120, ult: 145} },
+  'babayaga-ex': { mark: 'skull', atk: 's1', melee: true, color: '#a08060', h: 86, w: {idle: 113, walk: 112, hurt: 113, s1: 118, s2: 121, ult: 135} },
+  mosinaa: { mark: 'grass', atk: 's1', melee: true, color: '#70a040', h: 86, w: {idle: 79, walk: 82, hurt: 92, s1: 117, s2: 119, ult: 121} },
+  'mosinaa-ex': { mark: 'grass', atk: 's1', melee: true, color: '#70a040', h: 86, w: {idle: 80, walk: 83, hurt: 92, s1: 112, s2: 124, ult: 121} },
+  kappa: { mark: 'dish', atk: 's1', melee: true, color: '#40b0a0', h: 86, w: {idle: 76, walk: 73, hurt: 77, s1: 89, s2: 94, ult: 92} },
+  'kappa-ex': { mark: 'dish', atk: 's1', melee: true, color: '#40b0a0', h: 86, w: {idle: 93, walk: 81, hurt: 84, s1: 105, s2: 118, ult: 99} },
+  llorona: { mark: 'tear', atk: 's1', melee: false, color: '#90b0e8', h: 86, w: {idle: 78, walk: 78, hurt: 81, s1: 106, s2: 100, ult: 105} },
+  'llorona-ex': { mark: 'tear', atk: 's1', melee: false, color: '#90b0e8', h: 86, w: {idle: 85, walk: 87, hurt: 91, s1: 96, s2: 103, ult: 109} },
+  // ── 第四批 JOB_ART 完 ──
   // 拿專屬兵器的樣子（裝備專屬兵器時換這套）
   'yuelao-ex': { mark: 'heart', atk: 's1', melee: false, color: '#ff5c8d', h: 82, w: { idle: 48, walk: 60, hurt: 85, s1: 84, s2: 74, ult: 86 } },
   'guangong-ex': { mark: 'crescent', atk: 's1', melee: true, color: '#40d070', h: 82, w: { idle: 100, walk: 103, hurt: 114, s1: 125, s2: 92, ult: 150 } },
@@ -452,7 +494,7 @@ function artAnim(job, name) {
 }
 
 // 圖檔更新時改這個，手機才不會一直用快取的舊圖
-const ASSET_V = '20261029a';
+const ASSET_V = '20261226i';
 const ArtImages = {};
 function artSheet(job, sheet) {
   const a = ART[job], spec = a && a.sheets[sheet];
@@ -511,6 +553,27 @@ const MARKS = {
   claw: { color: '#ff9a40', light: '#fff0c0', rows: ['x.x.x', 'x.x.x', '.x.x.', '.x.x.'] },
   tentacle: { color: '#3fb8a0', light: '#c0fff0', rows: ['.x.x.', 'x.x.x', 'x.x.x', '.x.x.', 'x...x'] },
   mirror: { color: '#d0a040', light: '#e0f0ff', rows: ['.xxx.', 'x...x', 'x...x', '.xxx.', '..x..'] },
+  // 第四批
+  coin: { color: '#ffd040', light: '#fff4b0', rows: ['.xxx.', 'xx.xx', 'x...x', 'xx.xx', '.xxx.'] },
+  bolt: { color: '#80c8ff', light: '#ffffff', rows: ['..xx', '.xx.', 'xxxx', '.xx.', 'xx..'] },
+  owl: { color: '#c0a070', light: '#ffe080', rows: ['x...x', 'xxxxx', 'x.x.x', 'xxxxx', '.xxx.'] },
+  lyre: { color: '#ffb030', light: '#fff0b0', rows: ['x...x', 'x.x.x', 'x.x.x', '.xxx.', '..x..'] },
+  trident: { color: '#3090e0', light: '#c0e8ff', rows: ['x.x.x', 'x.x.x', 'xxxxx', '..x..', '..x..'] },
+  lotus: { color: '#ff90c0', light: '#ffffff', rows: ['..x..', '.xxx.', 'xxxxx', 'xx.xx', '.xxx.'] },
+  disk: { color: '#ff7020', light: '#fff0a0', rows: ['.xxx.', 'xxxxx', 'xxxxx', '.xxx.', 'x...x'] },
+  wings: { color: '#60a0ff', light: '#ffe080', rows: ['x...x', 'xx.xx', 'xxxxx', '.x.x.'] },
+  feather: { color: '#40d0a0', light: '#e0ffe0', rows: ['...xx', '..xxx', '.xxx.', 'xxx..', 'x....'] },
+  hook: { color: '#e0d0b0', light: '#ffffff', rows: ['.xx.', 'x..x', '...x', 'x..x', '.xx.'] },
+  star: { color: '#c8a0ff', light: '#ffffff', rows: ['..x..', '.xxx.', 'xxxxx', '.xxx.', 'x...x'] },
+  fly: { color: '#304020', light: '#c0e080', rows: ['x...x', '.xxx.', 'xxxxx', '.xxx.'] },
+  paw: { color: '#d04020', light: '#ffb090', rows: ['x.x.x', '.....', '.xxx.', 'xxxxx', '.xxx.'] },
+  bat: { color: '#d04090', light: '#ffc0e0', rows: ['x...x', 'xx.xx', 'xxxxx', 'x.x.x'] },
+  dagger: { color: '#40c060', light: '#e0ffe0', rows: ['....x', '...x.', 'x.x..', '.x...', 'x.x..'] },
+  tail: { color: '#ff70b0', light: '#ffffff', rows: ['..xx.', '.xxxx', 'xxx..', 'xx...', '.x...'] },
+  skull: { color: '#e8e0d0', light: '#ffa040', rows: ['.xxx.', 'xxxxx', 'x.x.x', 'xxxxx', '.x.x.'] },
+  grass: { color: '#70a040', light: '#e0ff90', rows: ['x.x.x', 'x.x.x', '.xxx.', 'xxxxx'] },
+  dish: { color: '#c0e8ff', light: '#ffffff', rows: ['.xxx.', 'xxxxx', '.xxx.'] },
+  tear: { color: '#90b0e8', light: '#ffffff', rows: ['..x..', '.xxx.', 'xxxxx', 'xxxxx', '.xxx.'] },
 };
 function drawMark(g, name, x, y, s, alpha = 1) {
   const m = MARKS[name];
