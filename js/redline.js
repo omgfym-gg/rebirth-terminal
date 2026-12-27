@@ -1269,6 +1269,7 @@ function start(c) {
   // 追債人：債越多越強（債 5 以上每多 1 點，生命攻擊再 +6%）
   const kk = (key) => k * (key === 'debtor' ? 1 + 0.06 * Math.max(0, (c.debt || 0) - 5) : 1);
   foes = c.foes.map((full) => { const [key, affix] = full.split('+'); return { key, ...FOES[key], ...(affix ? { affix, name: AFFIX[affix].n + '・' + FOES[key].name } : {}), side: 'enemy', maxHp: Math.round(FOES[key].hp * kk(key)), hp: Math.round(FOES[key].hp * kk(key)), atk: Math.round(FOES[key].atk * kk(key)), charged: false, healTurn: 0, dead: false, frozen: false, confused: false, frost: 0, red: false, burn: 0, fear: false, mark: false, exposed: false, book: false, stone: 0, stun: false, lost: 0, flash: 0, x: 0, y: 0, acts: 0, dodged: false, headAt: null }; });
+  setTheme(c.theme || themeOf(c.floor), (c.foes || []).some((k) => FOES[k.split('+')[0]] && FOES[k.split('+')[0]].boss));
   place(true);
   effects = []; trails = []; bolts = []; shards = []; zones = []; chains = []; turn = 0; who = -1; busy = false; demo = null; curse = 1; gearNewRound(true);
   renderHelp();
@@ -3359,74 +3360,391 @@ function drawSkillFx(e, k, now) {
 }
 function float(u, text, color, size = 22) { fxPush({ type: 'text', x: u.x, y: u.y - 112, text, color, size, dur: 1000 }); }
 
-// 戰場背景：先在 1/4 大小的小畫布上一格一格點出像素，再放大貼上（只算一次）。
-// 後面是石磚牆加鐵窗，前面是透視的石板地，中間亮、四周暗
-const PX = 4, bgCv = document.createElement('canvas');
-let bgReady = false;
+// 戰場背景：先在 1/4 大小的小畫布上一格一格點出像素，再放大貼上（每換一種場景算一次）。
+// 塔分四段，每段一種場景：1～3 層地牢、4～6 層檔案室、7～9 層紅線神殿、第 10 層塔頂。
+// 小畫布比戰場高：上面多畫 BG_UP 那一截牆，戰場上方的空位拿來接著畫，牆看起來就是一整面
+const PX = 4, BG_UP = 480, bgCv = document.createElement('canvas');
+let bgReady = false, bgTheme = '', bgBoss = false;
 const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-function buildBg() {
-  const w = W / PX, h = H / PX, fy = FLOOR / PX;
-  bgCv.width = w; bgCv.height = h;
-  const c = bgCv.getContext('2d'), img = c.createImageData(w, h), d = img.data;
-  const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
-  const put = (x, y, col, k = 1) => { const i = (y * w + x) * 4; d[i] = col[0] * k; d[i + 1] = col[1] * k; d[i + 2] = col[2] * k; d[i + 3] = 255; };
-  const brick = hex('#2b2540'), brickHi = hex('#3a3354'), mortar = hex('#17131f'), win = hex('#0b0914'), bar = hex('#565070'), barHi = hex('#8a84a6'), sill = hex('#423a5c');
-  const tileA = hex('#2c283a'), tileB = hex('#282436'), seam = hex('#16131e'), tileHi = hex('#3a3550'), moss = hex('#2a3a34'), crack = hex('#1a1724');
-  const wins = [18, 56, 94, 132];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (y < fy) {
-      // 石磚牆：一排 4 格高、磚 9 格寬，上下排錯開
+const THEMES = {
+  jail: { name: '地牢', top: '#0d0b14' },
+  office: { name: '檔案室', top: '#101416' },
+  shrine: { name: '紅線神殿', top: '#140a0e' },
+  roof: { name: '塔頂', top: '#070a1c' },
+};
+function themeOf(floor) { const f = ((floor - 1) % 10) + 1; return f <= 3 ? 'jail' : f <= 6 ? 'office' : f <= 9 ? 'shrine' : 'roof'; }
+function setTheme(t, boss) { if (t !== bgTheme || !!boss !== bgBoss) { bgTheme = t; bgBoss = !!boss; bgReady = false; } }
+const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+// 地板共用：透視的磚，越前面越大；col(fu, fv, r, row, c, x, y) 回傳 [顏色, 亮度]
+function paintFloor(put, w, h, fy, tileW, rows, col) {
+  for (let y = Math.ceil(fy); y < h; y++) for (let x = 0; x < w; x++) {
+    const z = (y - fy) / (h - fy), sc = 0.45 + 0.75 * z, u = (x - w / 2) / sc;
+    const rowF = Math.sqrt(z) * rows, row = Math.floor(rowF), off = (row % 2) * tileW / 2;
+    const c0 = Math.floor((u + off) / tileW), fu = (((u + off) % tileW) + tileW) % tileW, fv = rowF - row;
+    let [cc, k] = col(fu, fv, hash(c0, row), row, c0, x, y, sc, z);
+    const cx = (x - w / 2) / (w / 2), cy = (y - (fy + 40)) / (h - fy);
+    k *= 1.15 - 0.45 * Math.min(1, cx * cx * 0.8 + cy * cy * 0.9);
+    if (y - fy < 6) k *= 0.62 + (y - fy) * 0.06;
+    put(x, y, cc, k);
+  }
+}
+
+const WALL = {
+  // 地牢：石磚牆、鐵窗、牆上的鐵鍊和火把，越高越暗，最上面是拱頂
+  jail(put, w, fy) {
+    const brick = hex('#2b2540'), brickHi = hex('#3a3354'), mortar = hex('#17131f'), win = hex('#0b0914'), bar = hex('#565070'), barHi = hex('#8a84a6'), sill = hex('#423a5c'), stain = hex('#1f2a2a'), iron = hex('#5a5670'), ironHi = hex('#9a96b4');
+    const wins = [18, 56, 94, 132];
+    for (let y = 0; y < fy; y++) for (let x = 0; x < w; x++) {
+      const u = fy - y;
       const row = Math.floor(y / 4), bx = x + (row % 2) * 4, edge = y % 4 === 3 || bx % 9 === 0;
       let col = edge ? mortar : (y % 4 === 0 ? brickHi : brick), k = 0.85 + hash(Math.floor(bx / 9), row) * 0.3;
-      // 鐵窗：上面切掉看不到，只露出下半截，裡面透一點藍光
+      // 牆上往下流的水痕
+      if (hash(x, 7) < 0.07 && hash(x, Math.floor(y / 30)) < 0.6 && !edge) col = stain;
       for (const wx of wins) {
         const dx = x - wx;
-        if (Math.abs(dx) <= 7 && y >= fy - 15 && y <= fy - 5) {
-          if (y === fy - 5 || y === fy - 6) { col = y === fy - 6 ? barHi : sill; k = 1; }
+        if (Math.abs(dx) <= 7 && u >= 5 && u <= 15) {
+          if (u <= 6) { col = u > 5.5 ? barHi : sill; k = 1; }
           else if (Math.abs(dx) === 7) { col = mortar; k = 1; }
           else if (dx % 3 === 0) { col = (dx + 7) % 6 === 1 ? barHi : bar; k = 1; }
-          else { col = win; k = 1 + 2.2 * Math.max(0, 1 - Math.abs(dx) / 7) * ((y - (fy - 15)) / 10); col = [col[0] + 6, col[1] + 14, col[2] + 30]; }
+          else { col = [win[0] + 6, win[1] + 14, win[2] + 30]; k = 1 + 2.2 * Math.max(0, 1 - Math.abs(dx) / 7) * ((15 - u) / 10); }
+        }
+        // 高處的大拱窗，透月光
+        const ax = x - wx, ay = u - 70;
+        if (Math.abs(ax) <= 9 && ay >= 0 && ay <= 34 - Math.max(0, (ax * ax) / 9 - 0)) {
+          const inside = Math.abs(ax) <= 7 && ay >= 2 && ay <= 31 - (ax * ax) / 9;
+          if (!inside) { col = sill; k = 0.9; }
+          else if (ax % 4 === 0 || (ay | 0) % 8 === 0) { col = bar; k = 0.9; }
+          else { col = [30, 40, 78]; k = 0.8 + ay / 50; }
         }
       }
-      if (y >= fy - 2) { col = y === fy - 2 ? brickHi : sill; k = 1; }
-      put(x, y, col, Math.min(k, 3));
-    } else {
-      // 石板地：越前面磚越大（透視），每塊磚顏色略不同，偶爾有裂縫或青苔
-      const z = (y - fy) / (h - fy), sc = 0.45 + 0.75 * z, u = (x - w / 2) / sc;
-      const rowF = Math.sqrt(z) * 7, row = Math.floor(rowF), col0 = Math.floor((u + (row % 2) * 7) / 14), fu = ((u + (row % 2) * 7) % 14 + 14) % 14, fv = rowF - row;
-      const r = hash(col0, row);
-      let col = (col0 + row) % 2 ? tileA : tileB, k = 0.88 + r * 0.24;
+      // 牆上掛的鐵鍊（兩條，從高處垂下）
+      for (const cx of [37, 113]) {
+        if (Math.abs(x - cx) <= 1 && u > 22 && u < 60) { const lk = Math.floor(u / 3) % 2; col = lk ? ironHi : iron; k = Math.abs(x - cx) === 1 && lk ? 0.6 : 1; }
+        if (Math.abs(x - cx) <= 2 && u >= 20 && u <= 22) { col = iron; k = 1; }
+      }
+      if (u <= 2) { col = u > 1.5 ? brickHi : sill; k = 1; }
+      // 越高越暗；最上面一段是拱頂的肋條
+      const dark = Math.max(0.28, 1 - Math.max(0, u - 16) / 170);
+      if (u > 130) { const arch = Math.abs(((x + 19) % 38) - 19); if (u - 130 > arch * 1.4 && u - 130 < arch * 1.4 + 3) { col = brickHi; k = 1.1; } }
+      put(x, y, col, Math.min(k, 3) * dark);
+    }
+  },
+  // 檔案室：踢腳板、一整排鐵櫃、公告欄上的工單、窗外有東西在看
+  office(put, w, fy) {
+    const paint = hex('#3a4642'), paintD = hex('#2c3633'), base = hex('#1c2220'), cab = hex('#59646a'), cabHi = hex('#7c888e'), cabLo = hex('#3a4248'), handle = hex('#c8d0d4'), label = hex('#d8d0b0');
+    const board = hex('#5a3e28'), boardIn = hex('#7a5a3a'), paper = hex('#e8e4d4'), paperR = hex('#e06060'), glass = hex('#0a1020'), frame = hex('#2a3236'), tube = hex('#e8fff4'), ceil = hex('#4a5450'), ceilL = hex('#353e3b');
+    for (let y = 0; y < fy; y++) for (let x = 0; x < w; x++) {
+      const u = fy - y;
+      let col = (Math.floor(x / 2) + Math.floor(y / 2)) % 7 === 0 ? paintD : paint, k = 0.9 + hash(x >> 3, y >> 3) * 0.12;
+      // 鐵櫃：一格 12 寬，四層抽屜
+      if (u > 2 && u <= 36) {
+        const cx = x % 13, gap = cx === 12, dr = Math.floor((u - 2) / 8.5), dv = (u - 2) % 8.5;
+        if (hash(Math.floor(x / 13), 3) < 0.14 && u > 18) { /* 這一格比較矮 */ }
+        else if (gap) { col = cabLo; k = 0.6; }
+        else {
+          col = dv < 1 ? cabLo : dv > 7.5 ? cabHi : cab; k = 0.85 + hash(Math.floor(x / 13), dr) * 0.2;
+          if (dv > 3 && dv < 4.5 && cx >= 4 && cx <= 7) { col = handle; k = 1; }
+          if (dv > 5 && dv < 6.6 && cx >= 3 && cx <= 8) { col = hash(Math.floor(x / 13), dr + 9) < 0.2 ? paperR : label; k = 0.8; }
+          if (cx === 0) { col = cabHi; k = 0.9; }
+        }
+        if (u > 35) { col = cabHi; k = 1; }
+      }
+      // 公告欄：釘滿工單
+      for (const bx of [10, 84]) {
+        const dx = x - bx, dy = u - 48;
+        if (dx >= 0 && dx < 38 && dy >= 0 && dy < 26) {
+          col = dx < 2 || dx > 35 || dy < 2 || dy > 23 ? board : boardIn; k = 1;
+          const px0 = Math.floor((dx - 3) / 8), py0 = Math.floor((dy - 3) / 10), r = hash(px0 + bx, py0);
+          const ix = (dx - 3) % 8, iy = (dy - 3) % 10;
+          if (dx > 3 && dx < 35 && dy > 3 && dy < 23 && r > 0.25 && ix < 6 && iy < 8) { col = r > 0.85 ? paperR : paper; k = 0.85 + (iy === 2 || iy === 4 ? -0.3 : 0); if (iy === 0 && ix === 2) { col = paperR; k = 1; } }
+        }
+      }
+      // 窗：外面是夜裡的城市，還有一對紅眼睛貼著玻璃
+      { const dx = x - 56, dy = u - 44;
+        if (dx >= 0 && dx < 22 && dy >= 0 && dy < 34) {
+          if (dx < 2 || dx > 19 || dy < 2 || dy > 31 || dx === 10 || dx === 11 || dy === 16) { col = frame; k = 1; }
+          else {
+            col = glass; k = 1 + dy / 40;
+            const bh = 6 + Math.floor(hash(dx >> 2, 1) * 10);
+            if (dy < bh) { col = [18, 22, 34]; if (hash(dx, dy) < 0.2) { col = [220, 210, 140]; k = 0.8; } }
+            if (dy > 20 && dy < 23 && (dx === 6 || dx === 9) ) { col = [255, 60, 60]; k = 1.2; }
+          }
+        } }
+      // 掛鐘
+      { const dx = x - 112, dy = u - 70, r2 = dx * dx + dy * dy;
+        if (r2 <= 36) { col = r2 > 25 ? frame : paper; k = 1; if ((dx === 0 && dy >= 0 && dy <= 4) || (dy === 0 && dx >= 0 && dx <= 3)) { col = base; } } }
+      // 天花板：日光燈管、天花板格子
+      if (u > 104) { col = (x % 25 === 0 || (u | 0) % 14 === 0) ? ceilL : ceil; k = 0.75 - Math.min(0.4, (u - 104) / 180); }
+      if (u > 99 && u < 103 && (x % 50) > 8 && (x % 50) < 40) { col = tube; k = 1; }
+      if (u > 96 && u <= 99 && (x % 50) > 8 && (x % 50) < 40) { col = [160, 200, 180]; k = 0.6; }
+      if (u <= 2) { col = base; k = 1; }
+      const dark = Math.max(0.35, 1 - Math.max(0, u - 30) / 200);
+      put(x, y, col, k * dark);
+    }
+  },
+  // 紅線神殿：朱紅柱子、木格窗、牆上拉滿紅線和符紙，石燈籠
+  shrine(put, w, fy) {
+    const wood = hex('#2a1a1a'), woodHi = hex('#3c2622'), lattice = hex('#4a2a26'), paperW = hex('#d8c8a0'), pillar = hex('#a8282c'), pillarHi = hex('#d84a3c'), pillarLo = hex('#6a1418'), gold = hex('#e0b850'), thread = hex('#ff3a4a'), stone = hex('#5a5258'), stoneHi = hex('#7a7278'), charm = hex('#f0d870');
+    const pillars = [4, 41, 78, 115, 146];
+    for (let y = 0; y < fy; y++) for (let x = 0; x < w; x++) {
+      const u = fy - y;
+      let col = wood, k = 0.85 + hash(x, y >> 2) * 0.15;
+      if (x % 6 === 0) col = woodHi;
+      // 木格窗（糊紙，後面透光）
+      const lx = (x + 12) % 37, ly = u - 22;
+      if (lx > 9 && lx < 30 && ly > 0 && ly < 40) {
+        col = (lx % 5 === 0 || (ly | 0) % 6 === 0) ? lattice : paperW; k = col === paperW ? 0.45 + 0.25 * Math.sin((ly / 40) * Math.PI) : 1;
+      }
+      // 柱子
+      for (const px0 of pillars) {
+        const d = x - px0;
+        if (Math.abs(d) <= 3) { col = d === -3 ? pillarHi : d === 3 ? pillarLo : pillar; k = 1 - Math.abs(d) * 0.05; if ((u | 0) % 40 === 12 || (u | 0) % 40 === 13) { col = gold; k = 1; } }
+      }
+      // 橫樑
+      if (u > 66 && u < 72) { col = u > 70 ? pillarHi : pillar; k = 1; }
+      if (u >= 72 && u < 74) { col = gold; k = 0.8; }
+      // 紅線：在柱子之間垂成弧，掛著符紙
+      for (let i = 0; i < pillars.length - 1; i++) {
+        const a = pillars[i], b = pillars[i + 1];
+        if (x > a + 3 && x < b - 3) {
+          const t = (x - a) / (b - a);
+          for (const [h0, sag] of [[60, 10], [36, 7], [90, 12]]) {
+            const yy = h0 - sag * Math.sin(t * Math.PI);
+            if (Math.abs(u - yy) < 0.8) { col = thread; k = 1.1; }
+            // 符紙
+            if ((Math.abs(t - 0.33) < 0.05 || Math.abs(t - 0.7) < 0.05) && u < yy && u > yy - 7) { col = charm; k = 0.9; if ((u | 0) % 3 === 0) { col = thread; } }
+          }
+        }
+      }
+      // 地上的石燈籠
+      for (const sx of [22, 96]) {
+        const d = Math.abs(x - sx);
+        if ((u < 4 && d <= 5) || (u >= 4 && u < 9 && d <= 2) || (u >= 9 && u < 14 && d <= 4) || (u >= 14 && u < 16 && d <= 5) || (u >= 16 && u < 18 && d <= 2)) { col = u >= 9 && u < 14 && d <= 2 ? [255, 160, 60] : (d === 0 ? stoneHi : stone); k = u >= 9 && u < 14 && d <= 2 ? 1.2 : 0.9; }
+      }
+      if (u <= 3) { col = u > 2.5 ? stoneHi : stone; k = 0.8; }
+      if (u > 120) { col = (x % 9 === 0) ? woodHi : pillarLo; k = 0.5 - Math.min(0.25, (u - 120) / 200); }
+      const dark = Math.max(0.32, 1 - Math.max(0, u - 20) / 180);
+      put(x, y, col, k * dark);
+    }
+  },
+  // 塔頂：沒有牆，只有夜空、大月亮、雲、遠方的城市，所有紅線往上收進一個點
+  roof(put, w, fy, boss) {
+    const parapet = hex('#3a3650'), parapetHi = hex('#5a5674'), cityA = hex('#0c0c1c'), lamp = hex('#e8d890'), thread = hex('#ff3a4a'), moon = hex('#f4ecd0'), moonD = hex('#c8bea0');
+    const top = boss ? hex('#1a0612') : hex('#060a1e'), mid = boss ? hex('#4a1020') : hex('#1c1a48'), low = boss ? hex('#7a2030') : hex('#4a2a5a');
+    const apex = [w / 2, fy - 200];
+    for (let y = 0; y < fy; y++) for (let x = 0; x < w; x++) {
+      const u = fy - y, t = Math.min(1, u / 150);
+      let col = t < 0.3 ? mix(low, mid, t / 0.3) : mix(mid, top, (t - 0.3) / 0.7), k = 1;
+      // 色帶分段，像素感
+      col = col.map((v) => Math.floor(v / 6) * 6);
+      if (hash(x, y) < 0.012 && u > 30) { col = [220, 220, 255]; k = 0.6 + hash(y, x) * 0.6; }
+      // 月亮
+      const mx = x - 112, my = u - 104, r2 = mx * mx + my * my;
+      if (r2 < 280) { col = mix(col, [255, 240, 200], 0.08 * (1 - r2 / 280)); }
+      if (r2 < 150) { col = r2 > 120 ? moonD : moon; k = 1; if (hash(mx >> 2, my >> 2) < 0.22) col = moonD; if (boss) col = mix(col, [255, 80, 80], 0.45); }
+      // 雲
+      const cl = Math.sin(x / 13 + u / 9) + Math.sin(x / 7 - u / 5) * 0.5;
+      if (u > 40 && u < 140 && Math.abs(u - 60 - Math.sin(x / 20) * 8) < 5 + cl * 3) { col = mix(col, [120, 110, 170], 0.35); }
+      // 遠方城市
+      const bh = 4 + Math.floor(hash(x >> 2, 11) * 9) + (hash(x >> 3, 5) < 0.15 ? 8 : 0);
+      if (u < bh + 3) { col = cityA; k = 1; if (hash(x, y) < 0.12 && u > 4 && x % 2 === 0) { col = lamp; k = 0.7 + hash(y, x) * 0.5; } }
+      // 紅線：從地面往天上的同一個點收過去
+      for (let i = 0; i < 5; i++) {
+        const bx = -10 + i * 42.5, ax = apex[0], ay = apex[1];
+        const tt = (y - fy) / (ay - fy);
+        if (tt > 0 && tt < 1) { const xx = bx + (ax - bx) * tt; if (Math.abs(x - xx) < 0.5 + 0.3 * (1 - tt)) { col = mix(col, thread, 0.35 + 0.45 * (1 - tt)); k = 1; } }
+      }
+      // 矮牆
+      if (u <= 5) { col = (u > 4 || (x % 10 < 4 && u > 3)) ? parapetHi : parapet; k = 0.9 + hash(x >> 2, 1) * 0.1; if (u > 4 && x % 10 >= 4) { col = mix(low, mid, 0.1); } }
+      put(x, y, col, k);
+    }
+  },
+};
+const FLOORS = {
+  jail: (put, w, h, fy) => {
+    const tileA = hex('#2c283a'), tileB = hex('#282436'), seam = hex('#16131e'), tileHi = hex('#3a3550'), moss = hex('#2a3a34'), crack = hex('#1a1724');
+    paintFloor(put, w, h, fy, 14, 7, (fu, fv, r, row, c0, x, y, sc, z) => {
+      let col = (c0 + row) % 2 ? tileA : tileB, k = 0.88 + r * 0.24;
       if (fu < 1 / sc || fv < 0.06 + 0.04 * (1 - z)) col = seam;
       else if (fv < 0.13 + 0.06 * (1 - z)) col = tileHi;
       else if (r > 0.86 && Math.abs(fu - 7 - (fv - 0.5) * 6) < 0.6 / sc) col = crack;
       else if (r < 0.08 && hash(x, y) < 0.35) col = moss;
       else if (hash(x, y) < 0.04) k *= 0.82;
-      // 光：從鐵窗照下來的光和中央亮一點，四角暗
-      const cx = (x - w / 2) / (w / 2), cy = (y - (fy + 40)) / (h - fy);
-      k *= 1.15 - 0.45 * Math.min(1, cx * cx * 0.8 + cy * cy * 0.9);
-      if (y - fy < 6) k *= 0.7 + (y - fy) * 0.05;
-      put(x, y, col, k);
-    }
-  }
-  // 地上靠牆一排陰影
+      // 窗外照進來的月光，一條一條斜斜的
+      const sh = ((x + (y - fy) * 0.5) % 38 + 38) % 38;
+      if (sh > 12 && sh < 20 && y - fy < 60) k *= 1.12;
+      return [col, k];
+    });
+  },
+  office: (put, w, h, fy) => {
+    const a = hex('#2e3a44'), b = hex('#34404a'), seam = hex('#1c242a'), stain = hex('#3a3428'), paper = hex('#c8c4b4');
+    paintFloor(put, w, h, fy, 12, 8, (fu, fv, r, row, c0, x, y, sc, z) => {
+      let col = (c0 + row) % 2 ? a : b, k = 0.9 + r * 0.14;
+      // 地毯的織紋
+      if (((x + y) & 1) && hash(x, y) < 0.3) k *= 0.92;
+      if (fu < 0.7 / sc || fv < 0.04) col = seam;
+      else if (r > 0.9 && hash(x >> 1, y >> 1) < 0.5) col = stain;
+      // 地上散落的工單
+      else if (r < 0.05 && fu > 3 && fu < 9 && fv > 0.3 && fv < 0.75) { col = paper; k = 0.8; }
+      // 日光燈照下來的亮塊
+      const lx = ((x % 50) + 50) % 50;
+      if (lx > 8 && lx < 40 && y - fy < 30) k *= 1.1;
+      return [col, k];
+    });
+  },
+  shrine: (put, w, h, fy) => {
+    const plank = hex('#3a2420'), plankB = hex('#33201c'), seam = hex('#1a0e0c'), hi = hex('#4a2e28'), rug = hex('#7a1820'), rugHi = hex('#a02a2a'), gold = hex('#c89a40');
+    paintFloor(put, w, h, fy, 36, 9, (fu, fv, r, row, c0, x, y, sc, z) => {
+      let col = row % 2 ? plank : plankB, k = 0.85 + r * 0.25;
+      if (fv < 0.06) col = seam; else if (fv < 0.12) col = hi;
+      else if (fu < 0.8 / sc) col = seam;
+      else if (hash(x, y >> 1) < 0.08) k *= 0.85;
+      // 中間一條紅地毯，兩邊金邊
+      const cx = Math.abs(x - w / 2) / (0.45 + 0.75 * z);
+      if (cx < 18) { col = cx > 16 ? gold : ((x + y) % 7 === 0 ? rugHi : rug); k = 0.9; }
+      return [col, k];
+    });
+  },
+  roof: (put, w, h, fy) => {
+    const a = hex('#3a3a54'), b = hex('#34344c'), seam = hex('#1c1c2c'), hi = hex('#4c4c6a'), rune = hex('#ff4a5a');
+    paintFloor(put, w, h, fy, 18, 6, (fu, fv, r, row, c0, x, y, sc, z) => {
+      let col = (c0 + row) % 2 ? a : b, k = 0.85 + r * 0.25;
+      if (fu < 1 / sc || fv < 0.05) col = seam;
+      else if (fv < 0.12) col = hi;
+      // 有幾塊磚刻著紅線的符文，會發光
+      else if (r > 0.9 && Math.abs(fu - 9) < 4 && Math.abs(fv - 0.55) < 0.25 && (Math.abs(fu - 9) < 0.7 || Math.abs(fv - 0.55) < 0.05)) { col = rune; k = 0.9; }
+      // 月光
+      k *= 1 + 0.12 * Math.max(0, 1 - Math.abs(x - 112) / 60);
+      return [col, k];
+    });
+  },
+};
+function buildBg() {
+  const w = W / PX, h = (H + BG_UP) / PX, fy = (FLOOR + BG_UP) / PX;
+  bgCv.width = w; bgCv.height = h;
+  const c = bgCv.getContext('2d'), img = c.createImageData(w, h), d = img.data;
+  const put = (x, y, col, k = 1) => { const i = (y * w + x) * 4; d[i] = col[0] * k; d[i + 1] = col[1] * k; d[i + 2] = col[2] * k; d[i + 3] = 255; };
+  const t = THEMES[bgTheme] ? bgTheme : 'jail';
+  WALL[t](put, w, fy, bgBoss);
+  FLOORS[t](put, w, h, fy);
+  // 魔王層：整片偏紅
+  if (bgBoss) for (let i = 0; i < d.length; i += 4) { d[i] = Math.min(255, d[i] * 1.1 + 4); d[i + 1] *= 0.92; d[i + 2] *= 0.94; }
   c.putImageData(img, 0, 0);
-  c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(0, fy, w, 2);
+  // 地上靠牆一排陰影
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(0, Math.ceil(fy), w, 2);
   bgReady = true;
+  paintBackdrop();
 }
+// 戰場上方的空位：接著畫同一面牆（CSS 背景），和戰場邊對邊接起來
+let backdropUrl = '';
+function paintBackdrop() {
+  const wrap = cv.parentElement;
+  if (!wrap) return;
+  const w = bgCv.width, hTop = (BG_UP + VIEW_Y) / PX, c = document.createElement('canvas');
+  c.width = w; c.height = hTop;
+  const cg = c.getContext('2d');
+  cg.drawImage(bgCv, 0, 0, w, hTop, 0, 0, w, hTop);
+  // 往上慢慢淡進場景的底色
+  const gr = cg.createLinearGradient(0, 0, 0, hTop * 0.6);
+  gr.addColorStop(0, THEMES[bgTheme] ? THEMES[bgTheme].top : '#000'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  cg.fillStyle = gr; cg.fillRect(0, 0, w, hTop);
+  backdropUrl = c.toDataURL();
+  wrap.style.backgroundImage = `url(${backdropUrl})`;
+  wrap.style.backgroundColor = THEMES[bgTheme] ? THEMES[bgTheme].top : '';
+  fitBackdrop();
+}
+function fitBackdrop() {
+  const wrap = cv.parentElement;
+  if (!wrap || !backdropUrl) return;
+  const r = cv.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+  if (!r.width) return;
+  // 背景圖寬度跟戰場一樣，底邊貼著戰場的上緣
+  const scale = r.width / W, hTop = (BG_UP + VIEW_Y) * scale;
+  wrap.style.backgroundSize = `${r.width}px ${hTop}px`;
+  wrap.style.backgroundPosition = `${r.left - wr.left}px ${r.top - wr.top - hTop}px`;
+}
+window.addEventListener('resize', () => fitBackdrop());
+
+// 場景裡會動的東西（畫在人物後面）
+let lastFit = 0;
 function drawBg(now) {
   if (!bgReady) buildBg();
+  if (now - lastFit > 400) { lastFit = now; fitBackdrop(); }
   g.imageSmoothingEnabled = false;
-  g.drawImage(bgCv, 0, 0, W, H);
-  // 鐵窗之間的藍色魂火，一閃一閃
-  for (let i = 0; i < 3; i++) {
-    const x = (37 + i * 38) * PX, y = FLOOR - 13 * PX, fl = Math.sin(now / 160 + i * 2.1);
-    g.fillStyle = '#3e3656'; g.fillRect(x - 6, y + 8, 12, 8); g.fillStyle = '#5a5278'; g.fillRect(x - 6, y + 8, 12, 4);
-    g.fillStyle = 'rgba(120,200,255,0.12)'; g.fillRect(x - 24, y - 24, 48, 40);
-    g.fillStyle = '#4aa8ff'; g.fillRect(x - 6, y - 4, 12, 12);
-    g.fillStyle = '#9fe0ff'; g.fillRect(x - 4, y - 8 - (fl > 0 ? 4 : 0), 8, 12);
-    g.fillStyle = '#ffffff'; g.fillRect(x - 2, y, 4, 4);
+  g.drawImage(bgCv, 0, BG_UP / PX, W / PX, H / PX, 0, 0, W, H);
+  const T = bgTheme;
+  if (T === 'jail') {
+    // 鐵窗之間的藍色魂火，一閃一閃
+    for (let i = 0; i < 3; i++) {
+      const x = (37 + i * 38) * PX, y = FLOOR - 13 * PX, fl = Math.sin(now / 160 + i * 2.1);
+      g.fillStyle = '#3e3656'; g.fillRect(x - 6, y + 8, 12, 8); g.fillStyle = '#5a5278'; g.fillRect(x - 6, y + 8, 12, 4);
+      g.fillStyle = `rgba(120,200,255,${0.1 + 0.04 * fl})`; g.fillRect(x - 28, y - 28, 56, 48);
+      g.fillStyle = '#4aa8ff'; g.fillRect(x - 6, y - 4, 12, 12);
+      g.fillStyle = '#9fe0ff'; g.fillRect(x - 4, y - 8 - (fl > 0 ? 4 : 0), 8, 12);
+      g.fillStyle = '#ffffff'; g.fillRect(x - 2, y, 4, 4);
+      // 地上的光暈
+      g.fillStyle = 'rgba(100,180,255,0.07)'; g.fillRect(x - 40, FLOOR + 4, 80, 16);
+    }
+    // 屋頂滴水
+    for (let i = 0; i < 4; i++) {
+      const t = ((now / 1400 + i * 0.37) % 1), x = (20 + i * 36) * PX + 8, y = VIEW_Y + t * (FLOOR - VIEW_Y + 260);
+      if (t < 0.85) { g.fillStyle = 'rgba(160,200,255,0.55)'; g.fillRect(x, y, 4, 8); }
+      else { const k = (t - 0.85) / 0.15; g.fillStyle = `rgba(160,200,255,${0.5 * (1 - k)})`; g.fillRect(x - 12 * k, VIEW_Y + 0.85 * (FLOOR - VIEW_Y + 260) + 6, 4, 4); g.fillRect(x + 12 * k, VIEW_Y + 0.85 * (FLOOR - VIEW_Y + 260) + 6, 4, 4); }
+    }
+  } else if (T === 'office') {
+    // 魔王層有紅色警示燈，平常日光燈偶爾閃一下
+    if (bgBoss) { const p = (Math.sin(now / 220) + 1) / 2; g.fillStyle = `rgba(255,40,40,${0.06 + 0.08 * p})`; g.fillRect(0, VIEW_Y, W, H - VIEW_Y); }
+    else { const fl = hash(Math.floor(now / 90), 3) < 0.04 ? 0.1 : 0; if (fl) { g.fillStyle = `rgba(0,0,0,${fl})`; g.fillRect(0, VIEW_Y, W, H - VIEW_Y); } }
+  } else if (T === 'shrine') {
+    // 石燈籠的火，地上暖光
+    for (const sx of [22, 96]) {
+      const x = sx * PX + 2, y = FLOOR - 11.5 * PX, f = Math.sin(now / 120 + sx);
+      g.fillStyle = `rgba(255,140,60,${0.1 + 0.03 * f})`; g.beginPath(); g.ellipse(x, FLOOR + 14, 90, 20, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ffd070'; g.fillRect(x - 4, y - 4 - (f > 0 ? 2 : 0), 8, 10); g.fillStyle = '#fff4c0'; g.fillRect(x - 2, y, 4, 4);
+    }
+  } else if (T === 'roof') {
+    // 雲飄過、閃電（魔王層）
+    if (bgBoss) {
+      const ph = (now % 5200) / 5200;
+      if (ph < 0.04 || (ph > 0.07 && ph < 0.09)) { g.fillStyle = 'rgba(255,220,230,0.22)'; g.fillRect(0, VIEW_Y, W, H - VIEW_Y); }
+    }
+    for (let i = 0; i < 3; i++) {
+      const x = ((now / (60 + i * 25) + i * 230) % (W + 240)) - 120, y = VIEW_Y + 10 + i * 18;
+      g.fillStyle = 'rgba(150,140,200,0.18)'; g.fillRect(x, y, 120, 8); g.fillRect(x + 20, y - 6, 70, 6);
+    }
   }
 }
+
+// 畫在人物前面的：飄的灰塵／火星／紙片，加上四周的暗角
+const motes = [];
+let vigCv = null;
+function drawFront(now) {
+  const T = bgTheme;
+  if (!motes.length) for (let i = 0; i < 26; i++) motes.push({ x: Math.random() * W, y: VIEW_Y + Math.random() * (H - VIEW_Y), s: Math.random(), p: Math.random() * 6.28 });
+  const dt = 16;
+  for (const m of motes) {
+    if (T === 'shrine') { m.y -= (0.25 + m.s * 0.4) * dt / 16; m.x += Math.sin(now / 700 + m.p) * 0.3; }
+    else if (T === 'roof') { m.x += (1.2 + m.s * 1.6) * dt / 16; m.y += Math.sin(now / 500 + m.p) * 0.2; }
+    else if (T === 'office') { m.y += (0.15 + m.s * 0.2) * dt / 16; m.x += Math.sin(now / 900 + m.p) * 0.4; }
+    else { m.y += Math.sin(now / 1500 + m.p) * 0.12; m.x += Math.cos(now / 1800 + m.p) * 0.15; }
+    if (m.y < VIEW_Y) m.y = H; if (m.y > H) m.y = VIEW_Y; if (m.x > W) m.x = 0; if (m.x < 0) m.x = W;
+    const tw = 0.5 + 0.5 * Math.sin(now / 400 + m.p * 3);
+    if (T === 'shrine') { g.fillStyle = `rgba(255,${120 + 80 * m.s | 0},60,${0.35 + 0.45 * tw})`; g.fillRect(Math.round(m.x / 4) * 4, Math.round(m.y / 4) * 4, 4, 4); }
+    else if (T === 'roof') { g.fillStyle = `rgba(255,70,90,${0.25 + 0.3 * tw})`; g.fillRect(Math.round(m.x), Math.round(m.y), 10 + m.s * 10, 2); }
+    else if (T === 'office') { if (m.s > 0.85) { g.fillStyle = 'rgba(230,226,210,0.3)'; g.save(); g.translate(m.x, m.y); g.rotate(Math.sin(now / 400 + m.p) * 0.6); g.fillRect(-4, -3, 8, 5); g.restore(); } else { g.fillStyle = `rgba(200,230,220,${0.15 + 0.2 * tw})`; g.fillRect(Math.round(m.x / 4) * 4, Math.round(m.y / 4) * 4, 4, 4); } }
+    else { g.fillStyle = `rgba(170,190,255,${0.12 + 0.25 * tw})`; g.fillRect(Math.round(m.x / 4) * 4, Math.round(m.y / 4) * 4, 4, 4); }
+  }
+  if (!vigCv) {
+    vigCv = document.createElement('canvas'); vigCv.width = W / 4; vigCv.height = (H - VIEW_Y) / 4;
+    const vg = vigCv.getContext('2d'), gr = vg.createRadialGradient(vigCv.width / 2, vigCv.height * 0.45, vigCv.height * 0.35, vigCv.width / 2, vigCv.height * 0.45, vigCv.width * 0.78);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.55)');
+    vg.fillStyle = gr; vg.fillRect(0, 0, vigCv.width, vigCv.height);
+  }
+  g.imageSmoothingEnabled = true; g.drawImage(vigCv, 0, VIEW_Y, W, H - VIEW_Y); g.imageSmoothingEnabled = false;
+}
+
 // 鎖鏈：一節一節的鐵環，兩頭釘在地上的鐵樁，底下有影子
 function drawChain(c) {
   const L = Math.hypot(c.x2 - c.x1, c.y2 - c.y1), ang = Math.atan2(c.y2 - c.y1, c.x2 - c.x1), n = Math.max(2, Math.round(L / 15)), step = L / n;
@@ -3733,6 +4051,7 @@ function render(now) {
       g.setLineDash([]); g.globalAlpha = 1;
     }
     for (const u of [...heroes, ...foes].sort((a, b) => a.y - b.y)) drawUnit(u, now);
+    drawFront(now);
     for (const b of bolts) drawBolt(b, now);
     if (path.length > 1) {
       const sk = skill(), col = hero().color, glow = run.glow;
@@ -3911,7 +4230,7 @@ async function walkTo(p) {
 
 function updateUi() {
   if (!run || !heroes || who < 0) return;
-  $('.floor').textContent = `第 ${run.floor} 層`;
+  $('.floor').innerHTML = `第 ${run.floor} 層<small>${THEMES[bgTheme] ? THEMES[bgTheme].name : ''}</small>`;
   $('.turn').textContent = `第 ${turn} 手`;
   const sk = skill(), used = sk.shape === 'tap' ? inkMax() * hits.length / sk.max : Math.min(inkMax(), pathLen());
   $('.ink div').style.width = Math.max(0, 100 - used / inkMax() * 100) + '%';
