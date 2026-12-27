@@ -500,7 +500,7 @@ function artSheet(job, sheet) {
   const a = ART[job], spec = a && a.sheets[sheet];
   if (!spec) return null;
   const key = a.dir + spec[0];
-  if (!ArtImages[key]) { const im = new Image(); im.src = key + '?v=' + ASSET_V; ArtImages[key] = im; }
+  if (!ArtImages[key]) { const im = new Image(); im.src = (window.EMBED && EMBED[key]) || key + '?v=' + ASSET_V; ArtImages[key] = im; }
   const img = ArtImages[key];
   return img.complete && img.naturalWidth ? { img, fw: spec[1], fh: spec[2] } : null;
 }

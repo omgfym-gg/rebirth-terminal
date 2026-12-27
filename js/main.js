@@ -171,6 +171,7 @@ const Game = {
 
   show(id) {
     for (const s of document.querySelectorAll('.screen')) s.classList.toggle('active', s.id === id);
+    document.body.classList.toggle('in-battle', id === 'battle');
     window.scrollTo(0, 0);
     // 背景音樂：戰鬥時一般關卡／魔王關各一首，其他畫面放首頁那首
     if (typeof Snd !== 'undefined') Snd.bgm(id === 'battle' ? this.battleMusic || 'floor' : 'title');
@@ -918,25 +919,6 @@ function spriteImg(name) {
 
 // ───────── 標題與靈界的小插圖 ─────────
 
-function drawTerminalBanner(canvas, glitch) {
-  const W = 120, H = 60, S = 4;
-  canvas.width = W * S; canvas.height = H * S;
-  const g = canvas.getContext('2d');
-  g.imageSmoothingEnabled = false;
-  const px = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x * S, y * S, w * S, h * S); };
-  px(0, 0, W, H, '#07060c');
-  for (let i = 0; i < 40; i++) px(randInt(0, W), randInt(0, 30), 1, 1, '#3a3550');
-  // 大樓
-  px(38, 6, 44, 54, '#15131f');
-  px(37, 5, 46, 1, '#2a2638');
-  for (let y = 9; y < 56; y += 5) for (let x = 41; x < 80; x += 6) {
-    const lit = Math.random() < 0.75;
-    px(x, y, 4, 3, lit ? (Math.random() < 0.08 * (glitch + 1) ? '#c04040' : '#d8e4a0') : '#221f2e');
-  }
-  px(56, 50, 8, 10, '#2a2638');
-  px(57, 51, 6, 9, '#a0d8ff');
-  // 亂碼掃描線
-  for (let i = 0; i < glitch * 2; i++) px(0, randInt(0, H), W, 1, 'rgba(255,60,60,0.25)');
-}
+function drawTerminalBanner(canvas, glitch) { Scenery.banner(canvas, glitch); }
 
-window.addEventListener('DOMContentLoaded', () => Game.start());
+window.addEventListener('DOMContentLoaded', () => { Scenery.sky(); Game.start(); });
