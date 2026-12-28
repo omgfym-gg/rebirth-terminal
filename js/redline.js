@@ -1262,6 +1262,7 @@ function start(c) {
   cfg = c;
   run = { rnd: 0, floor: c.floor, burnDmg: 3, markDmg: 2, exposeDmg: 3, stoneAt: 3, lostAt: 5, madDmg: 1, madCap: 5, shardN: 2, up: { dmg: 0, ink: 1, ...(c.up || {}) }, executes: 0 };
   heroes = c.party.map((p) => ({ ...HEROES[p.id], id: p.id, tag: p.tag || '', side: 'ally', art: (p.gear || []).some((g) => baseOf(g) === 'ex_' + p.id) && ART[p.id + '-ex'] ? p.id + '-ex' : p.id, gear: p.gear || [], maxHp: p.maxHp, hp: Math.max(0, Math.min(p.maxHp, p.hp)), dead: p.hp <= 0, soul: 0, sealed: false, faded: p.hp <= 0, dmgMul: p.dmgMul || 1, x: 0, y: 0, shield: 0, flash: 0, cds: [0, 0, 0, 0], anim: null, taunt: false, res: p.res || 0, wine: 0, lv: p.lv || 99, picks: p.picks || {} }));
+  preloadArt(heroes.map((h) => h.art));
   // 等級：招式複製一份給強化改，再套上選過的強化
   for (const h of heroes) { h.skills = h.skills.map((sk) => ({ ...sk })); h.perks = perksOf(h.id, h.lv, h.picks); }
   for (const h of heroes) for (const p of h.perks) if (p.setup) p.setup(h);
@@ -2757,7 +2758,7 @@ function gearIcons(u, top) {
     g.strokeStyle = it.color; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, 18, 18);
     const ix = ICON_IX[baseOf(id)];
     if (ix != null && iconImg.complete && iconImg.naturalWidth) { g.imageSmoothingEnabled = false; g.drawImage(iconImg, (ix % 8) * 48, Math.floor(ix / 8) * 48, 48, 48, x + 1, y + 1, 18, 18); }
-    else { g.fillStyle = it.color; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillText(it.icon, x + 10, y + 15); }
+    else { g.fillStyle = it.color; g.font = 'bold 13px Huninn, sans-serif'; g.textAlign = 'center'; g.fillText(it.icon, x + 10, y + 15); }
   });
 }
 // 下方「輪到誰」旁邊列出裝備，點一下看效果
@@ -3113,7 +3114,7 @@ function drawDemo(now) {
     // 連點：依序在目標上閃一下
     const n = Math.min(demo.taps.length, Math.floor(k * demo.taps.length + 0.001) + (k >= 1 ? 0 : 1));
     g.beginPath(); pts.slice(0, n + 1).forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)); g.stroke();
-    demo.taps.slice(0, n).forEach((q, i) => { g.setLineDash([]); g.lineWidth = 3; g.beginPath(); g.arc(q.x, q.y, 24, 0, Math.PI * 2); g.stroke(); g.fillStyle = '#fff'; g.font = 'bold 16px sans-serif'; g.textAlign = 'center'; g.fillText(String(i + 1), q.x, q.y - 30); });
+    demo.taps.slice(0, n).forEach((q, i) => { g.setLineDash([]); g.lineWidth = 3; g.beginPath(); g.arc(q.x, q.y, 24, 0, Math.PI * 2); g.stroke(); g.fillStyle = '#fff'; g.font = 'bold 16px Huninn, sans-serif'; g.textAlign = 'center'; g.fillText(String(i + 1), q.x, q.y - 30); });
     tipP = demo.taps[Math.max(0, n - 1)];
   } else {
     g.beginPath(); g.moveTo(pts[0].x, pts[0].y);
@@ -3130,7 +3131,7 @@ function drawDemo(now) {
   g.beginPath(); g.arc(tipP.x, tipP.y, 16, 0, Math.PI * 2); g.fill(); g.stroke();
   // 標題
   const label = '示範：' + SHAPES[demo.shape] + '（碰一下戰場就開始畫）';
-  g.font = 'bold 18px sans-serif'; g.textAlign = 'center';
+  g.font = 'bold 18px Huninn, sans-serif'; g.textAlign = 'center';
   const w = g.measureText(label).width + 24;
   g.globalAlpha = 0.8; g.fillStyle = '#000'; g.fillRect(W / 2 - w / 2, FLOOR + 8, w, 30);
   g.globalAlpha = 1; g.fillStyle = '#ffe070'; g.fillText(label, W / 2, FLOOR + 30);
@@ -3277,7 +3278,7 @@ function drawMotifShape(shape, x, y, s, color, k, spin) {
     case 'drop': g.beginPath(); g.arc(x, y, s * 0.6, 0, Math.PI * 2); g.fill(); g.fillStyle = '#fff'; g.fillRect(x - s * 0.3, y - s * 0.4, s * 0.3, s * 0.3); break;
     case 'heart': g.beginPath(); g.moveTo(x, y + s * 0.5); g.bezierCurveTo(x - s * 1.1, y - s * 0.2, x - s * 0.5, y - s * 1.1, x, y - s * 0.45); g.bezierCurveTo(x + s * 0.5, y - s * 1.1, x + s * 1.1, y - s * 0.2, x, y + s * 0.5); g.fill(); break;
     case 'spark': g.fillRect(x - s / 2, y - s * 1.5, s, s * 3); g.fillRect(x - s * 1.5, y - s / 2, s * 3, s); break;
-    case 'note': case 'note2': g.font = `bold ${Math.round(s * 1.6)}px sans-serif`; g.textAlign = 'center'; g.fillText(shape === 'note' ? '♪' : '♫', x, y); break;
+    case 'note': case 'note2': g.font = `bold ${Math.round(s * 1.6)}px Huninn, sans-serif`; g.textAlign = 'center'; g.fillText(shape === 'note' ? '♪' : '♫', x, y); break;
     case 'coin': { const w = Math.abs(Math.cos(k * 14 + spin)) * s + 1.5; g.beginPath(); g.ellipse(x, y, w, s, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = '#a06a00'; g.fillRect(x - w * 0.25, y - s * 0.3, w * 0.5, s * 0.6); break; }
     case 'rock': g.save(); g.translate(x, y); g.rotate(spin * k); g.fillRect(-s / 2, -s / 2, s, s * 0.8); g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(-s / 2, s * 0.1, s, s * 0.2); g.restore(); break;
     case 'wisp': g.globalAlpha *= 0.8; g.beginPath(); g.ellipse(x, y, s * 0.45, s * 0.9, Math.sin(k * 8 + spin) * 0.4, 0, Math.PI * 2); g.fill(); g.fillStyle = '#000'; g.fillRect(x - s * 0.25, y - s * 0.3, 3, 3); g.fillRect(x + s * 0.1, y - s * 0.3, 3, 3); break;
@@ -3353,7 +3354,7 @@ function drawSkillFx(e, k, now) {
     const gr = g.createLinearGradient(sx - W, 0, sx + W * 0.3, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.7, e.color); gr.addColorStop(1, e.hi);
     g.fillStyle = gr; g.fillRect(-20, y - bh / 2, W + 40, bh);
     g.fillStyle = e.hi; g.fillRect(-20, y - bh / 2 - 3, W + 40, 3); g.fillRect(-20, y + bh / 2, W + 40, 3);
-    g.globalAlpha = 1 - outK; g.font = '900 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.globalAlpha = 1 - outK; g.font = '900 40px Huninn, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     const tx = W / 2 + (1 - inK) * 120; g.lineWidth = 8; g.strokeStyle = '#000'; g.strokeText(e.text, tx, y); g.fillStyle = '#fff'; g.fillText(e.text, tx, y); g.textBaseline = 'alphabetic';
     g.restore();
   }
@@ -3827,7 +3828,14 @@ function drawUnit(u, now) {
   // 現在上場的神魔：腳下金色光圈
   if (u.side === 'ally' && u === hero() && !u.dead) { const p = 0.6 + 0.4 * Math.sin(now / 200); g.strokeStyle = `rgba(255,224,112,${p})`; g.lineWidth = 4; g.beginPath(); g.ellipse(x, y, 40, 10, 0, 0, Math.PI * 2); g.stroke(); }
   if (hits.includes(u) && !u.dead) { g.strokeStyle = u.side === 'ally' ? '#7fe07f' : '#ff3048'; g.lineWidth = 3; g.beginPath(); g.ellipse(x, y, u.elite ? 50 : 34, 9, 0, 0, Math.PI * 2); g.stroke(); }
-  if (u.side === 'ally') { const [sheet, i] = heroFrame(u, now); drawArt(g, u.art, sheet, i, x, y - (u.hop || 0), 1, { white, flip: u.face === -1 }); }
+  if (u.side === 'ally') {
+    const [sheet, i] = heroFrame(u, now);
+    // 這格圖還沒載好就先用待機圖；待機圖也還沒好，就畫個影子人形，不會整隻隱形
+    if (!drawArt(g, u.art, sheet, i, x, y - (u.hop || 0), 1, { white, flip: u.face === -1 }) && !drawArt(g, u.art, 'pose', 0, x, y - (u.hop || 0), 1, { white, flip: u.face === -1 })) {
+      g.save(); g.globalAlpha = 0.35 + 0.15 * Math.sin(now / 250); g.fillStyle = (ART[u.art] && ART[u.art].color) || '#fff';
+      g.beginPath(); g.ellipse(x, y - 30, 22, 30, 0, 0, Math.PI * 2); g.fill(); g.restore();
+    }
+  }
   else {
     const lunging = u.lunge && now - u.lunge < 360;
     const lx = lunging ? -30 * Math.sin((now - u.lunge) / 360 * Math.PI) : 0;
@@ -3859,7 +3867,7 @@ function drawUnit(u, now) {
   const top = u.y - (u.side === 'ally' ? ART[u.art].sheets.pose[2] : u.heroArt ? ART[u.heroArt].sheets.pose[2] * REMNANT_SCALE : UNIT_ART[u.sprite][1]) - 12;
   g.fillStyle = '#000'; g.fillRect(u.x - 30, top - 2, 60, 9);
   g.fillStyle = u.side === 'ally' ? '#5fd35f' : '#e05050'; g.fillRect(u.x - 29, top - 1, 58 * u.hp / u.maxHp, 7);
-  g.font = 'bold 15px sans-serif'; g.textAlign = 'center';
+  g.font = 'bold 15px Huninn, sans-serif'; g.textAlign = 'center';
   if (u.side === 'ally') {
     g.fillStyle = u === hero() ? '#ffe070' : '#fff'; g.fillText(`${u.tag === '前世之影' ? '影・' : ''}${u.name} ${u.hp}`, u.x, top - 8);
     gearIcons(u, top);
@@ -3876,7 +3884,7 @@ function drawUnit(u, now) {
     // 身上的狀態排成一列小字
     const held = heroes.filter((h) => h.sealed && h.sealedBy === u).length;
     const tags = [[held, '魂' + held, '#d0b0ff'], [held && u.fleeIn, `${u.fleeIn}輪後逃走`, '#d0b0ff'], [u.frost, '霜' + u.frost, '#a0e0ff'], [u.red, '緣', '#ff5c8d'], [u.burn, '燒' + u.burn, '#ff8a30'], [u.fear, '懼', '#d0b0ff'], [u.mark, '標', '#e8e8ff'], [u.stone, '石' + u.stone, '#c0c0c0'], [u.lost, '迷' + u.lost, '#ff4050'], [u.exposed, '形', '#ffc040'], [u.mad, '狂' + u.mad, '#3fb8a0'], [u.book, '名', '#8a70ff'], [!u.dead && guardOf(u), '護', '#80c0ff'], [!u.dead && u.charged, '蓄力', '#ffb040']].filter((t) => t[0]);
-    g.font = 'bold 13px sans-serif'; g.textAlign = 'left';
+    g.font = 'bold 13px Huninn, sans-serif'; g.textAlign = 'left';
     let tx = u.x - tags.reduce((a, t) => a + t[1].length * 14 + 4, 0) / 2;
     for (const [, t, c] of tags) { g.fillStyle = '#000'; g.fillRect(tx - 1, top + 9, t.length * 14 + 2, 16); g.fillStyle = c; g.fillText(t, tx, top + 22); tx += t.length * 14 + 4; }
     g.textAlign = 'center';
@@ -3983,7 +3991,7 @@ function drawSoul(u, now) {
   drawArt(g, u.art, 'pose', 0, x, y, 1, { flip: u.face === -1 });
   g.filter = 'none'; g.globalAlpha = 1;
   const grab = foes.some((e) => !e.dead && e.intent && e.intent.seize === u);
-  g.font = 'bold 15px sans-serif'; g.textAlign = 'center';
+  g.font = 'bold 15px Huninn, sans-serif'; g.textAlign = 'center';
   const label = `${u.name}的靈魂・剩 ${u.soul} 輪`;
   g.fillStyle = '#000'; g.fillRect(x - label.length * 8 - 4, y - 132, label.length * 16 + 8, 20);
   g.fillStyle = saved ? '#7fe07f' : '#9fd8ff'; g.fillText(label, x, y - 116);
@@ -4026,7 +4034,7 @@ function render(now) {
         drawChain(c);
       }
       // 標上名字，免得跟隊友的線搞混
-      g.font = 'bold 14px sans-serif'; g.textAlign = 'center'; const ly = c.kind === 'water' ? c.cy + c.ry + 2 : my + 22; g.fillStyle = '#000'; g.fillRect(mx - 18, ly, 36, 18); g.fillStyle = c2; g.fillText(name, mx, ly + 14);
+      g.font = 'bold 14px Huninn, sans-serif'; g.textAlign = 'center'; const ly = c.kind === 'water' ? c.cy + c.ry + 2 : my + 22; g.fillStyle = '#000'; g.fillRect(mx - 18, ly, 36, 18); g.fillStyle = c2; g.fillText(name, mx, ly + 14);
     }
     // 杜拉漢的頭顱
     for (const e of foes) if (e.head && e.headAt && !e.dead) {
@@ -4034,7 +4042,7 @@ function render(now) {
       g.fillStyle = 'rgba(255,255,255,0.15)'; g.beginPath(); g.arc(hp.x, hp.y + b, 30, 0, Math.PI * 2); g.fill();
       g.fillStyle = '#e8e4d8'; g.beginPath(); g.arc(hp.x, hp.y + b - 3, 15, 0, Math.PI * 2); g.fill(); g.fillRect(hp.x - 9, hp.y + b + 6, 18, 9);
       g.fillStyle = '#201010'; g.beginPath(); g.arc(hp.x - 6, hp.y + b - 3, 4, 0, Math.PI * 2); g.arc(hp.x + 6, hp.y + b - 3, 4, 0, Math.PI * 2); g.fill();
-      g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#e8e4d8'; g.fillText('頭顱', hp.x, hp.y + b + 32);
+      g.font = 'bold 13px Huninn, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#e8e4d8'; g.fillText('頭顱', hp.x, hp.y + b + 32);
     }
     // 眼之碎片：金色小眼睛
     for (const c of shards) {
@@ -4042,7 +4050,7 @@ function render(now) {
       g.fillStyle = '#e0b850'; g.beginPath(); g.ellipse(c.x, c.y + b, 13, 7, 0, 0, Math.PI * 2); g.fill();
       g.fillStyle = '#201000'; g.beginPath(); g.arc(c.x, c.y + b, 4, 0, Math.PI * 2); g.fill();
       g.strokeStyle = '#e0b850'; g.lineWidth = 2; g.beginPath(); g.moveTo(c.x - 4, c.y + b + 7); g.lineTo(c.x - 7, c.y + b + 15); g.stroke();
-      g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#e0b850'; g.fillText('眼碎片', c.x, c.y + b + 30);
+      g.font = 'bold 12px Huninn, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#e0b850'; g.fillText('眼碎片', c.x, c.y + b + 30);
     }
     // 這回合隊友留下的線，畫線跟它交叉就是紅線交會
     for (const t of trails) {
@@ -4073,7 +4081,7 @@ function render(now) {
         hits.forEach((u, i) => {
           if (u.side !== 'enemy') return; n++; const q = path[Math.min(hitAt[i], path.length - 1)]; if (!q) return;
           g.fillStyle = '#000'; g.fillRect(q.x - 9, q.y - 9, 18, 18); g.strokeStyle = '#ffe070'; g.lineWidth = 2; g.strokeRect(q.x - 9, q.y - 9, 18, 18);
-          g.fillStyle = '#ffe070'; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillText(n, q.x, q.y + 5);
+          g.fillStyle = '#ffe070'; g.font = 'bold 13px Huninn, sans-serif'; g.textAlign = 'center'; g.fillText(n, q.x, q.y + 5);
         });
         g.lineJoin = 'round'; g.lineCap = 'round';
       } else if (sk.shape === 'free') {
@@ -4102,16 +4110,16 @@ function render(now) {
       for (const c of crossings()) {
         const p = 0.6 + 0.4 * Math.sin(now / 150);
         g.strokeStyle = `rgba(255,224,112,${p})`; g.lineWidth = 3; g.beginPath(); g.arc(c.x, c.y, 16, 0, Math.PI * 2); g.stroke();
-        g.fillStyle = '#ffe070'; g.font = 'bold 14px sans-serif'; g.textAlign = 'center'; g.fillText('交', c.x, c.y + 5);
+        g.fillStyle = '#ffe070'; g.font = 'bold 14px Huninn, sans-serif'; g.textAlign = 'center'; g.fillText('交', c.x, c.y + 5);
         // 交會點旁邊寫出會發動誰的天賦，旁邊沒敵人時也看得出有算到
-        if (!c.owner.dead) { const lab = c.owner.talent.n; g.font = 'bold 13px sans-serif'; g.fillStyle = '#000'; g.fillText(lab, c.x + 1, c.y + 33); g.fillStyle = c.owner.color; g.fillText(lab, c.x, c.y + 32); }
+        if (!c.owner.dead) { const lab = c.owner.talent.n; g.font = 'bold 13px Huninn, sans-serif'; g.fillStyle = '#000'; g.fillText(lab, c.x + 1, c.y + 33); g.fillStyle = c.owner.color; g.fillText(lab, c.x, c.y + 32); }
       }
       for (const [u, b] of byU) {
         const c = center(u), t = b.t.join('  ');
-        g.font = 'bold 18px sans-serif'; g.textAlign = 'center';
+        g.font = 'bold 18px Huninn, sans-serif'; g.textAlign = 'center';
         g.fillStyle = '#000'; g.fillText(t, c.x + 1, c.y + 23);
         g.fillStyle = b.dmg ? '#ffe070' : '#7fe07f'; g.fillText(t, c.x, c.y + 22);
-        if ((freeShape(skill()) || skill().shape === 'tap') && b.n.length) { const lab = b.n.join(','), w = Math.max(26, lab.length * 9 + 10); g.fillStyle = '#000'; g.fillRect(c.x - 36 - w / 2, c.y - 43, w, 26); g.fillStyle = '#ffe070'; g.font = 'bold 15px sans-serif'; g.fillText(lab, c.x - 36, c.y - 25); }
+        if ((freeShape(skill()) || skill().shape === 'tap') && b.n.length) { const lab = b.n.join(','), w = Math.max(26, lab.length * 9 + 10); g.fillStyle = '#000'; g.fillRect(c.x - 36 - w / 2, c.y - 43, w, 26); g.fillStyle = '#ffe070'; g.font = 'bold 15px Huninn, sans-serif'; g.fillText(lab, c.x - 36, c.y - 25); }
       }
     }
   }
@@ -4121,7 +4129,7 @@ function render(now) {
     const k = (now - e.t0) / e.dur;
     if (k < 0) continue;
     drawSkillFx(e, k, now);
-    if (e.type === 'text') { g.globalAlpha = 1 - k * k; g.font = `bold ${e.size}px sans-serif`; g.textAlign = 'center'; g.fillStyle = '#000'; g.fillText(e.text, e.x + 2, e.y - k * 30 + 2); g.fillStyle = e.color; g.fillText(e.text, e.x, e.y - k * 30); g.globalAlpha = 1; }
+    if (e.type === 'text') { g.globalAlpha = 1 - k * k; g.font = `bold ${e.size}px Huninn, sans-serif`; g.textAlign = 'center'; g.fillStyle = '#000'; g.fillText(e.text, e.x + 2, e.y - k * 30 + 2); g.fillStyle = e.color; g.fillText(e.text, e.x, e.y - k * 30); g.globalAlpha = 1; }
     if (e.type === 'burst') for (let s = 0; s < 12; s++) { const a = s * 0.52 + e.seed, d = 8 + k * 46; g.globalAlpha = 1 - k; g.fillStyle = s % 3 ? e.color : '#fff'; g.fillRect(e.x + Math.cos(a) * d - 4, e.y + Math.sin(a) * d - 4, 8, 8); g.globalAlpha = 1; }
     if (e.type === 'ring') { g.globalAlpha = 1 - k; g.strokeStyle = e.color; g.lineWidth = 4; g.beginPath(); g.arc(e.x, e.y, 20 + k * 40, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1; }
     if (e.type === 'ice') { g.globalAlpha = 0.7 * (1 - k); for (let s = 0; s < 6; s++) { g.fillStyle = s % 2 ? '#c0ecff' : '#fff'; g.fillRect(e.x - 30 + s * 11, e.y - 20 - (s % 3) * 14, 7, 20 + (s % 3) * 14); } g.globalAlpha = 1; }
@@ -4132,7 +4140,7 @@ function render(now) {
     if (e.type === 'dmg') {
       const pop = k < 0.1 ? 1.9 - k / 0.1 * 0.9 : 1, y = e.y - (1 - (1 - k) ** 3) * 40;
       g.save(); g.globalAlpha = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1; g.translate(e.x, y); g.scale(pop, pop);
-      g.font = `900 ${e.size}px sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = '#000'; g.strokeText(e.text, 0, 0);
+      g.font = `900 ${e.size}px Huninn, sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = '#000'; g.strokeText(e.text, 0, 0);
       if (e.big) { g.lineWidth = 2; g.strokeStyle = '#ff6020'; g.strokeText(e.text, 0, 0); }
       g.fillStyle = e.color; g.fillText(e.text, 0, 0); g.restore();
     }
