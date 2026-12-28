@@ -496,16 +496,30 @@ function artAnim(job, name) {
 // 圖檔更新時改這個，手機才不會一直用快取的舊圖
 const ASSET_V = '20261226i';
 const ArtImages = {};
+// 載入失敗（手機網路斷一下）就隔一下再試，最多 5 次；不然那隻角色整場都是隱形的
+function loadArtImage(key) {
+  const im = new Image();
+  im.tries = 0;
+  im.addEventListener('error', () => {
+    if (im.tries >= 5) return;
+    im.tries++;
+    setTimeout(() => { im.src = key + '?v=' + ASSET_V + '&r=' + im.tries; }, 400 * im.tries);
+  });
+  im.src = (window.EMBED && EMBED[key]) || key + '?v=' + ASSET_V;
+  return im;
+}
 function artSheet(job, sheet) {
   const a = ART[job], spec = a && a.sheets[sheet];
   if (!spec) return null;
   const key = a.dir + spec[0];
-  if (!ArtImages[key]) { const im = new Image(); im.src = (window.EMBED && EMBED[key]) || key + '?v=' + ASSET_V; ArtImages[key] = im; }
+  // 第一次用到這個角色：把他所有動作圖一起載，出招時才不會閃不見
+  if (!ArtImages[key]) for (const sp of Object.values(a.sheets)) { const k = a.dir + sp[0]; if (!ArtImages[k]) ArtImages[k] = loadArtImage(k); }
   const img = ArtImages[key];
   return img.complete && img.naturalWidth ? { img, fw: spec[1], fh: spec[2] } : null;
 }
-function preloadArt() {
-  for (const job in ART) for (const sheet in ART[job].sheets) artSheet(job, sheet);
+// 一開始只先載敵人和標題畫面的角色；神魔等用到（選角、上場）才載，手機不用一次抓五百多張圖
+function preloadArt(jobs) {
+  for (const job of jobs || Object.keys(ART).filter((k) => k.startsWith('u:') || k === 'yuelao' || k === 'hanako')) if (ART[job]) artSheet(job, 'pose');
 }
 preloadArt();
 

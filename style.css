@@ -243,9 +243,10 @@ body:has(#battle.active) .sound.corner { display: none; }
 .cdx small { display: block; color: var(--muted, #aaa); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 /* ───────── 2026-12-27 介面升級：像素字型、像素框、夜空背景 ───────── */
-@font-face { font-family: 'Cubic11'; src: url('assets/fonts/cubic11.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Huninn'; src: url('assets/fonts/huninn.woff2') format('woff2'); font-display: swap; }
+body { font-family: var(--px); }
 :root {
-  --px: 'Cubic11', "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --px: 'Huninn', "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
   --frame: #4a4268; --frame-hi: #6e64a0; --frame-lo: #0a0812;
   --panel: #16131f; --panel-hi: #1e1a2c;
   --red: #e8394a; --red-hi: #ff6a78;
