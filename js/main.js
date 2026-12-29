@@ -191,7 +191,7 @@ const Game = {
     if (hasSave) {
       box.append(el('button', { class: 'btn primary', onclick: () => this.resume() }, `繼續（第 ${this.lifeNo} 世）`));
     }
-    box.append(el('button', { class: 'btn' + (hasSave ? '' : ' primary'), onclick: () => this.confirmNew(hasSave) }, '新的靈魂'));
+    box.append(el('button', { class: 'btn' + (hasSave ? '' : ' primary'), onclick: () => this.confirmNew() }, '新的靈魂'));
     box.append(el('button', { class: 'btn', onclick: () => {
       Tutorial.reset();
       try { localStorage.removeItem('rebirth-redline-tut-v1'); } catch (e) { /* 存不了就算了 */ }
@@ -206,14 +206,63 @@ const Game = {
 
   confirmNew(hasSave) {
     // 不用瀏覽器的 confirm（有些地方會直接當成取消）
-    if (hasSave) return this.story(['開始新的靈魂會覆蓋目前的存檔，確定嗎？'], null, { speaker: '終端', choices: [
-      { label: '確定，開新的靈魂', cls: 'danger', action: () => this.confirmNew(false) },
-      { label: '取消', action: () => this.showTitle() },
-    ] });
+    // 有存檔（包括已經看過結局的）：新的靈魂只重開「這一世」，永久進度全部留著；真的要從零開始，另外一個按鈕、逐項列出會刪什麼
+    const s = this.save;
+    if (s && hasSave !== false) {
+      const L = s.life, alive = L && L.alive;
+      const keep = this.permSummary();
+      return this.story([
+        alive ? `新的靈魂：放棄進行中的第 ${this.lifeNo} 世（${HEROES[L.hero] ? HEROES[L.hero].name : ''}，第 ${L.floor} 層），回轉生櫃台重新選。這一世不結算、不算進前世。`
+          : `新的靈魂：回轉生櫃台重新選第 ${this.lifeNo} 世。`,
+        '以下全部保留，不會刪：\n' + keep.map((t) => '・' + t).join('\n'),
+      ], null, { speaker: '終端', choices: [
+        { label: '確定，重開這一世', cls: 'primary', action: () => this.restartLife() },
+        { label: '全部清除，從零開始…', cls: 'danger', action: () => this.confirmWipe() },
+        { label: '取消', action: () => this.showTitle() },
+      ] });
+    }
     const got = metaOpenings();
     if (got.length > 1) return this.story(['終端讀到了你在「靈魂結算終端」留下的紀錄。', '你上一次是怎麼離開那裡的？'], null, { speaker: '終端', choices:
       got.map((k) => ({ label: OPENINGS[k].name, action: () => this.startOpening(k) })) });
     this.startOpening(got[0] || 'quit');
+  },
+
+  // 會保留／會刪掉的永久進度，一項一項列出來（數字照存檔）
+  permSummary() {
+    const s = this.save, R = Redline;
+    const lvN = Object.keys(s.lv || {}).filter((id) => HEROES[id]).length;
+    const shop = (s.perm.hp || 0) + (s.perm.dmg || 0) + (s.perm.ink || 0);
+    return [
+      `背包 ${(s.vault || []).length}/${R.BAG_MAX} 件裝備（含身上穿的）`,
+      `裝備圖鑑 ${R.codexLit(s.codex || {})}/${R.codexCells().length}`,
+      `魂晶 ${s.mats || 0}`,
+      `已經歷 ${s.history.length} 世（前世之影）`,
+      `因果債 ${s.debt}`,
+      `記憶碎片 ${s.fragments}`,
+      `${lvN} 位神魔的等級`,
+      `靈魂商店強化 ${shop} 級`,
+      `塔的深度 ${s.diffMax || 0}`,
+      '劇情、常客與主線線索進度',
+    ];
+  },
+
+  // 只重開這一世：丟掉進行中的這一世，其他全部留著，直接回轉生櫃台（櫃台這世抽到的人不變）
+  restartLife() {
+    const s = this.save;
+    s.life = null;
+    s.ended = false;
+    this.persist();
+    this.showRebirth();
+  },
+
+  confirmWipe() {
+    this.story([
+      '全部清除會把這個靈魂的存檔整個刪掉，刪了就回不來。會刪掉：\n' + this.permSummary().map((t) => '・' + t).join('\n'),
+      '（新手教學看過的記錄不會刪。）',
+    ], null, { speaker: '終端・警告', choices: [
+      { label: '確定全部刪除，從零開始', cls: 'danger', action: () => this.confirmNew(false) },
+      { label: '取消，回去', action: () => this.confirmNew() },
+    ] });
   },
 
   startOpening(key) {
