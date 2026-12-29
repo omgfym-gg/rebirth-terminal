@@ -4254,7 +4254,7 @@ function render(now) {
         g.font = 'bold 18px Huninn, sans-serif'; g.textAlign = 'center';
         g.fillStyle = '#000'; g.fillText(t, c.x + 1, c.y + 23);
         g.fillStyle = b.dmg ? '#ffe070' : '#7fe07f'; g.fillText(t, c.x, c.y + 22);
-        if ((freeShape(skill()) || skill().shape === 'tap') && b.n.length) { const lab = `第${b.n.join('、')}下`, w = lab.length * 13 + 10; g.fillStyle = '#ffe070'; g.fillRect(c.x - 36 - w / 2, c.y - 43, w, 22); g.fillStyle = '#000'; g.font = 'bold 13px Huninn, sans-serif'; g.fillText(lab, c.x - 36, c.y - 27); }
+        if ((freeShape(skill()) || skill().shape === 'tap') && b.n.length) { const lab = `第${b.n.join('、')}下`, w = lab.length * 13 + 10; g.fillStyle = '#ffe070'; g.fillRect(c.x - 44 - w / 2, c.y - 20, w, 22); g.fillStyle = '#000'; g.font = 'bold 13px Huninn, sans-serif'; g.fillText(lab, c.x - 44, c.y - 4); }
       }
     }
   }
