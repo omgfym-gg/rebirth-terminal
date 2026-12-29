@@ -363,3 +363,7 @@ p, .tip, .story-text .line, .tip-card p, .box p, .muted, .card small { text-wrap
 .gd { display: block; }
 .gd > span { display: block; text-wrap: pretty; }
 .btn.opt { text-wrap: pretty; }
+/* 預覽拆項：每個敵人吃到的每一下怎麼算的 */
+.tip .calc { color: #ffe9a8; margin-bottom: 2px; }
+.tip .calc b { color: #ff9a9a; }
+.tip .calc small { color: var(--muted); }
