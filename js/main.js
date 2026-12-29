@@ -180,8 +180,15 @@ const Game = {
   start() {
     this.load();
     // 離開：自動存檔，回來時這一層重打
-    $('#battle .leave').onclick = () => { Redline.stop(); this.showTitle(); };
+    $('#battle .leave').onclick = () => this.ask('離開這一層？', '會自動存檔。回來時這一層從頭重打（敵人重抽），這一層打到一半的進度不會留著。', '離開', () => { Redline.stop(); this.showTitle(); }, '繼續打');
     this.showTitle();
+  },
+
+  // 確認視窗：不用瀏覽器的 confirm（有些手機會直接當成取消）
+  ask(title, text, yes, onYes, no = '取消') {
+    Redline.showBox(`<h2>${title}</h2><p>${text}</p><div class="box-foot"><button class="btn primary wide ask-yes">${yes}</button><button class="btn wide ask-no">${no}</button></div>`);
+    $('.box .ask-yes').onclick = () => { Redline.hideBox(); onYes(); };
+    $('.box .ask-no').onclick = () => Redline.hideBox();
   },
 
   showTitle() {
@@ -192,11 +199,7 @@ const Game = {
       box.append(el('button', { class: 'btn primary', onclick: () => this.resume() }, `繼續（第 ${this.lifeNo} 世）`));
     }
     box.append(el('button', { class: 'btn' + (hasSave ? '' : ' primary'), onclick: () => this.confirmNew() }, '新的靈魂'));
-    box.append(el('button', { class: 'btn', onclick: () => {
-      Tutorial.reset();
-      try { localStorage.removeItem('rebirth-redline-tut-v1'); } catch (e) { /* 存不了就算了 */ }
-      box.append(el('p', { class: 'muted small-note' }, '新手教學已重置，走到每個畫面時會再出現一次說明。'));
-    } }, '重看新手教學'));
+    box.append(el('button', { class: 'btn', onclick: () => Tutorial.book() }, hasSave ? '新手教學' : '先看新手教學'));
     let old = false;
     try { old = !hasSave && !!localStorage.getItem(OLD_SAVE_KEY); } catch (e) { /* 讀不到就當沒有 */ }
     if (old) box.append(el('p', { class: 'muted small-note' }, '戰鬥改成一筆紅線了，舊版的存檔沒辦法接著玩，請開一個新的靈魂。'));
@@ -278,7 +281,7 @@ const Game = {
     this.persist();
     this.story([
       ...O.lines,
-      `（${key === 'quit' && !metaOpenings().length ? '沒有前作紀錄，預設開場' : O.from}。${O.gift}）`,
+      `（${key === 'quit' && !metaOpenings().length ? '沒有前作紀錄，預設開場' : O.from}。${O.gift.replace(/。$/, '')}）`,
     ], () => this.intro(), { speaker: `序章・${O.name}`, sprite: null });
   },
 
@@ -297,7 +300,8 @@ const Game = {
 
   resume() {
     const s = this.save;
-    if (s.life && s.life.alive) this.fight();
+    if (s.life && s.life.alive && s.life.pend) this.continueFloor();
+    else if (s.life && s.life.alive) this.fight();
     else this.showTerminal();
   },
 
@@ -318,13 +322,15 @@ const Game = {
     let i = 0;
     const next = () => {
       if (i < lines.length) {
-        textBox.append(el('p', { class: 'line' }, corrupt(lines[i], glitch)));
+        textBox.append(el('p', { class: 'line' }, corrupt(tidy(lines[i]), glitch)));
         textBox.scrollTop = textBox.scrollHeight;
         i++;
       }
       btns.innerHTML = '';
       if (i < lines.length) {
-        btns.append(el('button', { class: 'btn', onclick: next }, '▼'));
+        btns.append(el('div', { class: 'row2' },
+          el('button', { class: 'btn', onclick: next }, '▼ 下一句'),
+          el('button', { class: 'btn', onclick: () => { while (i < lines.length) next(); } }, '跳過對話')));
       } else if (choices) {
         for (const c of choices) btns.append(el('button', { class: 'btn' + (c.cls ? ' ' + c.cls : ''), onclick: () => c.action() }, c.label));
       } else {
@@ -608,23 +614,29 @@ const Game = {
         if (l === Redline.TALENT_LV) lines.push(`${HEROES[m.id].name}的天賦「${HEROES[m.id].talent.n}」解鎖了。`);
       }
     }
-    this.persist();
+    // 打完這層到下一層之間（強化、掉落、岔路）先記進存檔：中途重新整理，回來會從停下的地方接著走，不會跳過
     const kind = floorKind(f);
+    L.pend = { f, kind: kind === 'normal' && r.debtorKilled ? 'elite' : kind, lines };
+    this.persist();
+    this.continueFloor();
+  },
+
+  continueFloor() {
+    const s = this.save, L = s.life, P = L.pend, f = P.f;
     const next = () => {
       Redline.hideBox();
       if (f >= LIFE_FLOORS) {
+        const tc = { ...this.taleCtx(L.hero, L.form), F: f };
         const rk = (this.floorKeys || []).find((k) => /^remnant_/.test(k)), R = rk && HEROES[rk.slice(8)];
         const end = Tale.remnant(s, { ...tc, R: R ? R.name : '', sameFaith: R && R.faith === HEROES[L.hero].faith }) || '殘骸散成了灰。往上的樓梯被紅線封住，這一世只能爬到這裡。';
-        this.persist();
-        return this.story([...lines, end], () => this.victory(), { speaker: '結算塔' });
+        return this.story([...P.lines, end], () => this.victory(), { speaker: '結算塔' });
       }
-      // 下一層之前的岔路：隨機兩條選一條
-      const two = shuffle(Object.keys(EVENTS)).slice(0, 2);
-      lines.push('往上的樓梯分成了兩條路。');
-      this.story(lines, null, { speaker: '結算塔', choices: two.map((k) => ({ label: `${EVENTS[k].name}：${EVENTS[k].desc}`, action: () => this.runEvent(k) })) });
+      // 下一層之前的岔路：隨機兩條選一條（抽好就存起來，重新整理不會重抽）
+      if (!P.events) { P.events = shuffle(Object.keys(EVENTS)).slice(0, 2); this.persist(); }
+      this.story([...P.lines, '往上的樓梯分成了兩條路。'], null, { speaker: '結算塔', choices: P.events.map((k) => ({ label: `${EVENTS[k].name}：${EVENTS[k].desc}`, action: () => this.runEvent(k) })) });
     };
     // 刷寶：每一層都會掉裝備
-    const go = () => this.drop(kind === 'normal' && r.debtorKilled ? 'elite' : kind, next);
+    const go = () => (P.looted ? next() : this.drop(P.kind, () => { P.looted = true; this.persist(); next(); }));
     this.pickPerks(go);
   },
 
@@ -662,6 +674,9 @@ const Game = {
   // 再從原型等級不超過它的裝備裡挑一種（軒轅劍這種原型只會以橘裝掉出來），詞綴隨機
   drop(kind, next) {
     const s = this.save, L = s.life, f = L.floor;
+    const title = kind === 'boss' ? '魔王掉落' : kind === 'elite' ? '精英掉落' : '戰利品';
+    // 掉落已經收進背包、只是畫面被重新整理掉了：同一批再秀一次，不會重抽也不會重複入帳
+    if (L.pend && L.pend.drop) return Redline.gearLoot(this.gearStore(), L.pend.drop.filter((id) => GEAR[id] && s.vault.includes(id)), title, next, false);
     const bases = Object.keys(GEAR).filter((id) => !GEAR[id].own && !GEAR[id].base && Redline.canUse(L.hero, id, L.form === 'human'));
     // 塔越深，好東西越多：每深一層，高等級的權重放大
     const d = L.diff || 0;
@@ -689,14 +704,15 @@ const Game = {
       if (crew.length && Math.random() < 0.5) ids.splice(1, 0, make(crew[0], 4));
     }
     ids.sort((x, y) => GEAR[y].tier - GEAR[x].tier);
-    Redline.gearLoot(this.gearStore(), ids, kind === 'boss' ? '魔王掉落' : kind === 'elite' ? '精英掉落' : '戰利品', next);
+    if (L.pend) L.pend.drop = ids;
+    Redline.gearLoot(this.gearStore(), ids, title, next);
   },
 
   runEvent(kind) {
     const s = this.save, L = s.life;
     const ids = L.party.map((m) => m.id);
     const each = (fn) => { for (const id of ids) L.hp[id] = Math.max(0, Math.min(L.maxHp[id], Math.round(fn(L.hp[id], L.maxHp[id])))); };
-    const go = (lines) => { this.persist(); this.story(lines, () => this.fight(), { speaker: EVENTS[kind].name }); };
+    const go = (lines) => { delete L.pend; this.persist(); this.story(lines, () => this.fight(), { speaker: EVENTS[kind].name }); };
     if (kind === 'rest') { each((hp, max) => hp + max * 0.4); return go(['火光很暖。全隊回復了四成生命。']); }
     if (kind === 'spring') {
       for (const id of ids) L.maxHp[id] += 5;
@@ -744,6 +760,7 @@ const Game = {
     };
     s.history.push(record);
     L.alive = false;
+    delete L.pend;
     // 刷寶：裝備永久保留，跟著靈魂到下一世
 
     let frag = L.floor * 3 + L.kills;
@@ -881,7 +898,7 @@ const Game = {
       const can = owned < item.max && s.fragments >= item.cost;
       root.append(el('div', { class: 'shop-row' },
         el('div', {}, el('b', {}, `${item.name}（${owned}/${item.max}）`), el('div', { class: 'muted' }, item.desc)),
-        el('button', { class: 'btn small', disabled: can ? null : 'disabled', onclick: () => { s.fragments -= item.cost; s.perm[item.id]++; this.persist(); this.showTerminal(); } },
+        el('button', { class: 'btn small', disabled: can ? null : 'disabled', onclick: () => this.ask(`用 ${item.cost} 記憶碎片買「${item.name}」？`, `${item.desc}，永久有效（現在 ${owned}/${item.max}，你有 ${s.fragments} 碎片）。買了不能退。`, '買', () => { s.fragments -= item.cost; s.perm[item.id]++; this.persist(); this.showTerminal(); }) },
           owned >= item.max ? '已滿' : `${item.cost} 碎片`)));
     }
 
