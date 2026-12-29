@@ -1269,7 +1269,7 @@ function start(c) {
   const k = c.scale || 1;
   // 追債人：債越多越強（債 5 以上每多 1 點，生命攻擊再 +6%）
   const kk = (key) => k * (key === 'debtor' ? 1 + 0.06 * Math.max(0, (c.debt || 0) - 5) : 1);
-  foes = c.foes.map((full) => { const [key, affix] = full.split('+'); return { key, ...FOES[key], ...(affix ? { affix, name: AFFIX[affix].n + '・' + FOES[key].name } : {}), side: 'enemy', maxHp: Math.round(FOES[key].hp * kk(key)), hp: Math.round(FOES[key].hp * kk(key)), atk: Math.round(FOES[key].atk * kk(key)), charged: false, healTurn: 0, dead: false, frozen: false, confused: false, frost: 0, red: false, burn: 0, fear: false, mark: false, exposed: false, book: false, stone: 0, stun: false, lost: 0, flash: 0, x: 0, y: 0, acts: 0, dodged: false, headAt: null }; });
+  foes = c.foes.map((full) => { const [key, affix] = full.split('+'); return { key, ...FOES[key], ...(affix ? { affix, name: AFFIX[affix].n + '・' + FOES[key].name } : {}), side: 'enemy', maxHp: Math.round(FOES[key].hp * kk(key)), hp: Math.round(FOES[key].hp * kk(key)), atk: Math.round(FOES[key].atk * kk(key) * (c.atkMul || 1)), charged: false, healTurn: 0, dead: false, frozen: false, confused: false, frost: 0, red: false, burn: 0, fear: false, mark: false, exposed: false, book: false, stone: 0, stun: false, lost: 0, flash: 0, x: 0, y: 0, acts: 0, dodged: false, headAt: null }; });
   setTheme(c.theme || themeOf(c.floor), (c.foes || []).some((k) => FOES[k.split('+')[0]] && FOES[k.split('+')[0]].boss));
   place(true);
   effects = []; trails = []; bolts = []; shards = []; zones = []; chains = []; turn = 0; who = -1; busy = false; demo = null; curse = 1; gearNewRound(true);
@@ -2137,13 +2137,18 @@ function soulHits() {
 }
 
 // ───── 打完一層 ─────
-// 倒下的神魔過層後回三成生命，站著的回 6
+// 層間休息：站著的神魔回四分之一生命（至少 6），倒下的被拉回來、帶著四成生命上下一層
+const REST = { up: 0.25, down: 0.4 };
+const restHp = (h) => (h.dead ? Math.round(h.maxHp * REST.down) : Math.min(h.maxHp, h.hp + Math.max(6, Math.round(h.maxHp * REST.up))));
 function endResult(win) {
-  const hp = {}, res = {};
-  for (const h of heroes) { hp[h.id] = !win || h.sealed ? 0 : h.dead ? Math.round(h.maxHp * 0.3) : Math.min(h.maxHp, h.hp + 6); res[h.id] = h.res; }
+  const hp = {}, res = {}, rest = [];
+  for (const h of heroes) {
+    hp[h.id] = !win || h.sealed ? 0 : restHp(h); res[h.id] = h.res;
+    if (win && !h.sealed) rest.push({ id: h.id, name: h.name, from: h.dead ? 0 : h.hp, to: hp[h.id], max: h.maxHp, down: h.dead });
+  }
   const dead = foes.filter((e) => e.dead && !e.fled);
   // sealed：被封印、這一世不能再上場的；executes：直接帶走幾個（欠的因果債）
-  return { win, hp, res, kills: dead.length, exp: dead.reduce((a, e) => a + (e.exp || 0), 0), turns: turn,
+  return { win, hp, res, rest, kills: dead.length, exp: dead.reduce((a, e) => a + (e.exp || 0), 0), turns: turn,
     sealed: heroes.filter((h) => h.sealed).map((h) => h.id), executes: run.executes, debtorKilled: foes.some((e) => e.key === 'debtor' && e.dead && !e.fled) };
 }
 function winFloor() {
@@ -2992,7 +2997,7 @@ const FROST_MAX = 3;
 function statusRows(u) {
   const r = [];
   if (u.side === 'ally') {
-    if (u.dead) r.push(['倒下', '這一層不能行動，過關後回復三成生命。']);
+    if (u.dead) r.push(['倒下', '這一層不能行動。過關後會被拉回來，帶著四成生命上下一層。']);
     if (u.shield) r.push([`護盾 ${u.shield}`, '先替他擋掉這麼多傷害。']);
     const R = HEROES[u.id].res;
     if (R) r.push([`${R[0]} ${u.res}/${u.cap || R[1]}`, u.passive.d]);
@@ -4363,6 +4368,7 @@ function renderHelp() {
   <p>神魔出招時會沿著你畫的線跑過去，最後停在線的終點，所以畫線也是在決定下一輪站哪裡。三位神魔各出一招之後，敵人才一起行動，會走到目標面前打。點一下敵人可以看他這一輪要打誰、打多少，可以先凍住、先打死，或用護盾擋。</p>
   ${heroes.map((u) => { const H = HEROES[u.id]; return H.skills.map((s) => `<p><b>${H.name}・${s.name}</b>（${SHAPES[s.shape]}${s.melee ? '・近身' : ''}${s.cd ? `，冷卻 ${s.cd} 輪` : ''}）：${s.desc}</p>`).join('') + `<p><b>${H.name}・被動・${H.passive.n}</b>：${H.passive.d}</p><p><b>${H.name}・天賦・${H.talent.n}</b>：${H.talent.d}</p>`; }).join('')}
   <p><b>靈魂</b>：神魔倒下會變成發藍光的靈魂，頭上寫還剩幾輪。其他隊友的線穿過靈魂（畫圈圈住也算），出招就救回來、回一半生命。<b>衝刺</b>會停在第一個敵人身上，靈魂要在那個敵人前面才救得到；直線、自由線、折線一路穿過去都算。倒數完沒人救就魂散，這一層不能再上場。會搶魂的敵人會去把靈魂抓走封印（靈魂下面會寫「有怪要來搶！」），2 輪內打倒他就放出來，沒打倒他會帶著靈魂逃走，那位神魔這一世都不能再上場。</p>
+  <p><b>層間回血</b>：打完一層會休息一下，站著的神魔回復四分之一生命（至少 6）；這層倒下或魂散的神魔也會被拉回來，帶著四成生命上下一層（被封印的不會）。血不會自動補滿，岔路的營火、泉水、寶箱可以多回一些。</p>
   <p><b>因果債</b>：斬殺、吞掉這類直接把敵人帶走的招，每帶走一個欠 1 點債。債太多，追債人會找上門。</p>
   <p><b>精英、魔王</b>的特性寫在每層開場，也可以點他們看。典獄長每次行動都先甩出的鎖鏈會剪斷直線和自由線，畫圈不受影響。</p>
   <p><b>裝備</b>：每位神魔有兵器、衣甲、飾品、法寶各 1 格。每種裝備第一次拿到藍、紫、橘會點亮裝備圖鑑，每 10 格全隊傷害、墨水永久 +1%。神族只能用神器，魔族只能用邪物，專屬兵器只有本人能用。精英層打完可以從三件裡選一件，魔王層有機會掉專屬兵器（試玩版第 1 層也會掉一件）。裝備會改變線的畫法，名字上面的小方塊就是身上的裝備。</p>
@@ -4372,5 +4378,5 @@ window.__s = () => ({ run, heroes, foes, hits, path, chains, who, skillIdx, busy
 // 測試用：直接觸發倒下、敵人行動、出招
 window.__rl = { fall, setIntent, enemyTurn, newRound, go, apply, freeSouls, soulHits, winFloor, setPath: (pts) => { path = pts; }, foes: () => foes };
 requestAnimationFrame(render);
-return { rollItem, regItem, baseOf, gearLoot, codexLight, codexBonus, EQ, TIER, HEROES, GROWTH, SKILL_LV, TALENT_LV, PICK_LV, FOES, AFFIX, withAffixes, GEAR, SLOT, SIDE, ALL_IDS, start, stop, canUse, gearBox, gearOffer, showBox, hideBox, artImg: (id, h) => artImg(id, h) };
+return { rollItem, regItem, baseOf, gearLoot, codexLight, codexBonus, codexLit, codexCells, BAG_MAX, EQ, TIER, HEROES, GROWTH, SKILL_LV, TALENT_LV, PICK_LV, FOES, AFFIX, withAffixes, GEAR, SLOT, SIDE, ALL_IDS, start, stop, canUse, gearBox, gearOffer, showBox, hideBox, artImg: (id, h) => artImg(id, h) };
 })();

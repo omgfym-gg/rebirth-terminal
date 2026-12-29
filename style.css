@@ -67,7 +67,7 @@ h3 { font-size: 16px; margin: 18px 0 8px; color: var(--accent); border-bottom: 2
   max-height: 55vh;
   overflow-y: auto;
 }
-.story-text .line { margin: 0 0 10px; animation: fadein 0.35s ease; }
+.story-text .line { margin: 0 0 10px; white-space: pre-line; animation: fadein 0.35s ease; }
 .story-buttons { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 @keyframes fadein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 

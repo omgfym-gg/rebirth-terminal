@@ -198,7 +198,7 @@ const Game = {
     if (hasSave) {
       box.append(el('button', { class: 'btn primary', onclick: () => this.resume() }, `繼續（第 ${this.lifeNo} 世）`));
     }
-    box.append(el('button', { class: 'btn' + (hasSave ? '' : ' primary'), onclick: () => this.confirmNew(hasSave) }, '新的靈魂'));
+    box.append(el('button', { class: 'btn' + (hasSave ? '' : ' primary'), onclick: () => this.confirmNew() }, '新的靈魂'));
     box.append(el('button', { class: 'btn', onclick: () => Tutorial.book() }, hasSave ? '新手教學' : '先看新手教學'));
     let old = false;
     try { old = !hasSave && !!localStorage.getItem(OLD_SAVE_KEY); } catch (e) { /* 讀不到就當沒有 */ }
@@ -209,14 +209,63 @@ const Game = {
 
   confirmNew(hasSave) {
     // 不用瀏覽器的 confirm（有些地方會直接當成取消）
-    if (hasSave) return this.story(['開始新的靈魂會覆蓋目前的存檔，確定嗎？'], null, { speaker: '終端', choices: [
-      { label: '確定，開新的靈魂', cls: 'danger', action: () => this.confirmNew(false) },
-      { label: '取消', action: () => this.showTitle() },
-    ] });
+    // 有存檔（包括已經看過結局的）：新的靈魂只重開「這一世」，永久進度全部留著；真的要從零開始，另外一個按鈕、逐項列出會刪什麼
+    const s = this.save;
+    if (s && hasSave !== false) {
+      const L = s.life, alive = L && L.alive;
+      const keep = this.permSummary();
+      return this.story([
+        alive ? `新的靈魂：放棄進行中的第 ${this.lifeNo} 世（${HEROES[L.hero] ? HEROES[L.hero].name : ''}，第 ${L.floor} 層），回轉生櫃台重新選。這一世不結算、不算進前世。`
+          : `新的靈魂：回轉生櫃台重新選第 ${this.lifeNo} 世。`,
+        '以下全部保留，不會刪：\n' + keep.map((t) => '・' + t).join('\n'),
+      ], null, { speaker: '終端', choices: [
+        { label: '確定，重開這一世', cls: 'primary', action: () => this.restartLife() },
+        { label: '全部清除，從零開始…', cls: 'danger', action: () => this.confirmWipe() },
+        { label: '取消', action: () => this.showTitle() },
+      ] });
+    }
     const got = metaOpenings();
     if (got.length > 1) return this.story(['終端讀到了你在「靈魂結算終端」留下的紀錄。', '你上一次是怎麼離開那裡的？'], null, { speaker: '終端', choices:
       got.map((k) => ({ label: OPENINGS[k].name, action: () => this.startOpening(k) })) });
     this.startOpening(got[0] || 'quit');
+  },
+
+  // 會保留／會刪掉的永久進度，一項一項列出來（數字照存檔）
+  permSummary() {
+    const s = this.save, R = Redline;
+    const lvN = Object.keys(s.lv || {}).filter((id) => HEROES[id]).length;
+    const shop = (s.perm.hp || 0) + (s.perm.dmg || 0) + (s.perm.ink || 0);
+    return [
+      `背包 ${(s.vault || []).length}/${R.BAG_MAX} 件裝備（含身上穿的）`,
+      `裝備圖鑑 ${R.codexLit(s.codex || {})}/${R.codexCells().length}`,
+      `魂晶 ${s.mats || 0}`,
+      `已經歷 ${s.history.length} 世（前世之影）`,
+      `因果債 ${s.debt}`,
+      `記憶碎片 ${s.fragments}`,
+      `${lvN} 位神魔的等級`,
+      `靈魂商店強化 ${shop} 級`,
+      `塔的深度 ${s.diffMax || 0}`,
+      '劇情、常客與主線線索進度',
+    ];
+  },
+
+  // 只重開這一世：丟掉進行中的這一世，其他全部留著，直接回轉生櫃台（櫃台這世抽到的人不變）
+  restartLife() {
+    const s = this.save;
+    s.life = null;
+    s.ended = false;
+    this.persist();
+    this.showRebirth();
+  },
+
+  confirmWipe() {
+    this.story([
+      '全部清除會把這個靈魂的存檔整個刪掉，刪了就回不來。會刪掉：\n' + this.permSummary().map((t) => '・' + t).join('\n'),
+      '（新手教學看過的記錄不會刪。）',
+    ], null, { speaker: '終端・警告', choices: [
+      { label: '確定全部刪除，從零開始', cls: 'danger', action: () => this.confirmNew(false) },
+      { label: '取消，回去', action: () => this.confirmNew() },
+    ] });
   },
 
   startOpening(key) {
@@ -466,10 +515,10 @@ const Game = {
     // 人數：越深層越多，之後的每一世再多一隻（最多 6 隻）；詞綴：第 2 層起掛在一般敵人身上，越深越多
     const more = Math.min(2, this.lifeNo - 1), cap = (a) => a.slice(0, 6);
     const d = this.save.life.diff || 0;
-    const tags = (a) => Redline.withAffixes(cap(a), (f < 2 && !d ? 0 : (f >= 8 ? 3 : f >= 5 ? 2 : 1)) + Math.min(2, this.lifeNo - 1) + d);
+    const tags = (a) => Redline.withAffixes(cap(a), (f < 3 && !d ? 0 : (f >= 8 ? 3 : f >= 5 ? 2 : 1)) + Math.min(2, this.lifeNo - 1) + d);
     if (kind === 'boss') return tags(f >= 10 ? [this.remnant(one(['wardenX', 'dullahan', 'wendigo'])), ...some(3 + more)] : [one(['judge', 'guhuoniao']), 'wisp', ...some(2 + more)]);
     if (kind === 'elite') return tags([one(f === 3 ? ['warden', 'lintoujie', 'tengu'] : ['warden', 'hunter', 'lintoujie', 'tengu', 'mothman']), ...some((f === 3 ? 2 : 3) + more)]);
-    return tags(f === 1 ? ['zombie', 'wisp', 'jinmenken', ...some(more)] : some((f >= 7 ? 5 : 4) + more));
+    return tags(f === 1 ? ['zombie', 'wisp', 'jinmenken', ...some(more)] : some((f >= 7 ? 5 : f === 2 ? 3 : 4) + more));
   },
 
   // 第 10 層魔王：被第三勢力改造過的前任神魔殘骸。借一位不在隊上的神魔的樣子，招式沿用原本三種魔王之一
@@ -503,7 +552,7 @@ const Game = {
       floor: f,
       title: `第 ${f} 層${debtor ? '・追債人' : kind === 'boss' ? (f >= LIFE_FLOORS ? '・魔王' : '・樓層主管') : kind === 'elite' ? '・精英' : ''}`,
       note: `<p class="muted">第 ${this.lifeNo} 世・一世共 ${LIFE_FLOORS} 層${L.diff ? `・塔的深度 ${L.diff + 1}` : ''}</p>${debtor ? `<p>你的因果債 ${s.debt} 點，追債人找上門了。打倒他，債 -5，還會掉一件裝備。</p>` : ''}`,
-      foes, scale: (1 + 0.13 * (f - 1) + 0.12 * (this.lifeNo - 1)) * (1 + 0.3 * (L.diff || 0)), up: { ...L.up, ink: L.up.ink * (1 + Redline.codexBonus(s.codex || {})) }, debt: s.debt,
+      foes, atkMul: EARLY_ATK[f] || 1, scale: (1 + 0.13 * (f - 1) + 0.12 * (this.lifeNo - 1)) * (1 + 0.3 * (L.diff || 0)), up: { ...L.up, ink: L.up.ink * (1 + Redline.codexBonus(s.codex || {})) }, debt: s.debt,
       party: this.battleParty(),
       gearButton: () => Redline.gearBox(this.gearStore(), () => this.fight(), '開始'),
       onEnd: (r) => this.afterFloor(f, r),
@@ -539,6 +588,8 @@ const Game = {
     L.res = Object.assign(L.res || {}, r.res);
     L.floor = f;
     const lines = [`第 ${f} 層　突破！（擊倒 ${r.kills}、經驗 ${r.exp}）`, ...karma];
+    // 層間休息：把誰回了多少寫出來，倒下的特別註明是被拉回來的
+    if (f < LIFE_FLOORS && (r.rest || []).length) lines.push('層間休息：站著的回四分之一生命，倒下的被拉回來、帶四成生命上樓。' + r.rest.map((x) => `${x.name} ${x.down ? '倒下→' : `${x.from}→`}${x.to}/${x.max}`).join('、'));
     // 打穿最深的那一層塔：開下一個深度（敵人更強、掉寶更好）
     if (f >= LIFE_FLOORS && (L.diff || 0) >= (s.diffMax || 0)) { s.diffMax = (L.diff || 0) + 1; lines.push(`結算塔更深處的門打開了：下一世可以挑戰深度 ${s.diffMax + 1}（敵人更強，掉寶更好）。`); }
     const rec = this.debtRecord();

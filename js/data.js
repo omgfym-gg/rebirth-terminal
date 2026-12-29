@@ -27,6 +27,8 @@ const FORMS = {
 
 // 一世 = 10 層。第 5、10 層魔王，第 3、6、9 層精英
 const LIFE_FLOORS = 10;
+// 前幾層敵人攻擊打折，讓新手有時間熟悉畫線；第 5 層起照原本強度
+const EARLY_ATK = { 1: 0.7, 2: 0.8, 3: 0.85, 4: 0.9 };
 const floorKind = (f) => (f % 5 === 0 ? 'boss' : f % 3 === 0 ? 'elite' : 'normal');
 
 // 層與層之間的岔路：隨機兩條選一條
