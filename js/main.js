@@ -509,10 +509,10 @@ const Game = {
     // 人數：越深層越多，之後的每一世再多一隻（最多 6 隻）；詞綴：第 2 層起掛在一般敵人身上，越深越多
     const more = Math.min(2, this.lifeNo - 1), cap = (a) => a.slice(0, 6);
     const d = this.save.life.diff || 0;
-    const tags = (a) => Redline.withAffixes(cap(a), (f < 2 && !d ? 0 : (f >= 8 ? 3 : f >= 5 ? 2 : 1)) + Math.min(2, this.lifeNo - 1) + d);
+    const tags = (a) => Redline.withAffixes(cap(a), (f < 3 && !d ? 0 : (f >= 8 ? 3 : f >= 5 ? 2 : 1)) + Math.min(2, this.lifeNo - 1) + d);
     if (kind === 'boss') return tags(f >= 10 ? [this.remnant(one(['wardenX', 'dullahan', 'wendigo'])), ...some(3 + more)] : [one(['judge', 'guhuoniao']), 'wisp', ...some(2 + more)]);
     if (kind === 'elite') return tags([one(f === 3 ? ['warden', 'lintoujie', 'tengu'] : ['warden', 'hunter', 'lintoujie', 'tengu', 'mothman']), ...some((f === 3 ? 2 : 3) + more)]);
-    return tags(f === 1 ? ['zombie', 'wisp', 'jinmenken', ...some(more)] : some((f >= 7 ? 5 : 4) + more));
+    return tags(f === 1 ? ['zombie', 'wisp', 'jinmenken', ...some(more)] : some((f >= 7 ? 5 : f === 2 ? 3 : 4) + more));
   },
 
   // 第 10 層魔王：被第三勢力改造過的前任神魔殘骸。借一位不在隊上的神魔的樣子，招式沿用原本三種魔王之一
@@ -546,7 +546,7 @@ const Game = {
       floor: f,
       title: `第 ${f} 層${debtor ? '・追債人' : kind === 'boss' ? (f >= LIFE_FLOORS ? '・魔王' : '・樓層主管') : kind === 'elite' ? '・精英' : ''}`,
       note: `<p class="muted">第 ${this.lifeNo} 世・一世共 ${LIFE_FLOORS} 層${L.diff ? `・塔的深度 ${L.diff + 1}` : ''}</p>${debtor ? `<p>你的因果債 ${s.debt} 點，追債人找上門了。打倒他，債 -5，還會掉一件裝備。</p>` : ''}`,
-      foes, scale: (1 + 0.13 * (f - 1) + 0.12 * (this.lifeNo - 1)) * (1 + 0.3 * (L.diff || 0)), up: { ...L.up, ink: L.up.ink * (1 + Redline.codexBonus(s.codex || {})) }, debt: s.debt,
+      foes, atkMul: EARLY_ATK[f] || 1, scale: (1 + 0.13 * (f - 1) + 0.12 * (this.lifeNo - 1)) * (1 + 0.3 * (L.diff || 0)), up: { ...L.up, ink: L.up.ink * (1 + Redline.codexBonus(s.codex || {})) }, debt: s.debt,
       party: this.battleParty(),
       gearButton: () => Redline.gearBox(this.gearStore(), () => this.fight(), '開始'),
       onEnd: (r) => this.afterFloor(f, r),
@@ -582,6 +582,8 @@ const Game = {
     L.res = Object.assign(L.res || {}, r.res);
     L.floor = f;
     const lines = [`第 ${f} 層　突破！（擊倒 ${r.kills}、經驗 ${r.exp}）`, ...karma];
+    // 層間休息：把誰回了多少寫出來，倒下的特別註明是被拉回來的
+    if (f < LIFE_FLOORS && (r.rest || []).length) lines.push('層間休息：站著的回四分之一生命，倒下的被拉回來、帶四成生命上樓。' + r.rest.map((x) => `${x.name} ${x.down ? '倒下→' : `${x.from}→`}${x.to}/${x.max}`).join('、'));
     // 打穿最深的那一層塔：開下一個深度（敵人更強、掉寶更好）
     if (f >= LIFE_FLOORS && (L.diff || 0) >= (s.diffMax || 0)) { s.diffMax = (L.diff || 0) + 1; lines.push(`結算塔更深處的門打開了：下一世可以挑戰深度 ${s.diffMax + 1}（敵人更強，掉寶更好）。`); }
     const rec = this.debtRecord();
