@@ -243,7 +243,7 @@ body:has(#battle.active) .sound.corner { display: none; }
 .cdx small { display: block; color: var(--muted, #aaa); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 /* ───────── 2026-12-27 介面升級：像素字型、像素框、夜空背景 ───────── */
-@font-face { font-family: 'Huninn'; src: url('assets/fonts/huninn.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Huninn'; src: url('assets/fonts/huninn.woff2?v=20261229') format('woff2'); font-display: swap; }
 body { font-family: var(--px); }
 :root {
   --px: 'Huninn', "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
@@ -343,3 +343,23 @@ body.in-battle { background: #05040a; }
 .acts .btn { font-size: 17px; padding: 10px 4px 12px; }
 .acts .go:not([disabled]) { animation: goGlow 1s ease-in-out infinite alternate; }
 @keyframes goGlow { to { filter: brightness(1.25); } }
+
+/* ───── 手機版面修正（2026-12-29 試玩回報） ───── */
+/* 中文斷行：不要讓最後一行只剩一個字 */
+p, .tip, .story-text .line, .tip-card p, .box p, .muted, .card small { text-wrap: pretty; }
+.btn, h2, h3 { text-wrap: balance; }
+/* 手機網址列會吃掉高度：視窗用實際看得到的高度，底部按鈕固定在框底，不會被切一半 */
+.box { max-height: 92vh; max-height: 92dvh; }
+.box-foot { position: sticky; bottom: -18px; margin: 10px -18px -18px; padding: 10px 18px 18px; background: linear-gradient(rgba(22,19,34,0.9), var(--panel) 12px); display: flex; flex-direction: column; gap: 8px; z-index: 2; }
+.box-foot .btn { margin-top: 0 !important; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.row2 .btn { width: 100%; }
+.story-buttons .row2 .btn { padding-left: 4px; padding-right: 4px; }
+/* 技能鈕：冷卻另起一行，不會擠成孤字 */
+.sk .shape, .sk .cd { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk .cd { color: var(--muted); font-size: 11px; }
+/* 標題畫面：第一屏就講目標 */
+#title .goal { text-align: center; color: #e8dcc0; font-size: 14px; line-height: 1.7; margin: -8px 8px 18px; text-shadow: 0 2px 0 #000; }
+.gd { display: block; }
+.gd > span { display: block; text-wrap: pretty; }
+.btn.opt { text-wrap: pretty; }

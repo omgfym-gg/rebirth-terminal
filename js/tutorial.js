@@ -4,6 +4,11 @@
 
 const TIPS_KEY = 'rebirth-terminal-tips-v1';
 
+// 拼起來的句子常會多出重複標點（「。。」「）。）」），顯示前整理一下
+function tidy(t) {
+  return String(t).replace(/([。！？，、])\1+/g, '$1').replace(/([！？])。/g, '$1').replace(/。([，、；：])/g, '$1').replace(/，。/g, '。').replace(/。）/g, '）');
+}
+
 const TIPS = {
   rebirth: { title: '轉生櫃台', lines: [
     '① 先選一條路：升仙只能當神族、入魔只能當魔族；為人兩族都能選，神器邪物都能穿，但生命少一點。',
@@ -19,6 +24,7 @@ const TIPS = {
   soul: { title: '靈魂', lines: [
     '神魔生命歸零不會馬上消失，會變成一顆發藍光的靈魂留在原地。',
     '輪到其他隊友時，讓這一招的線穿過靈魂（畫圈的話圈住也算），出招就把他救回來，生命回一半。',
+    '直線、自由線、折線一路穿過去都算。衝刺會停在第一個敵人身上，靈魂要在那個敵人前面才救得到。',
     '靈魂頭上寫著還剩幾輪，倒數完沒人救就會「魂散」。',
   ] },
   faded: { title: '魂散', lines: [
@@ -54,6 +60,18 @@ const TIPS = {
   ] },
 };
 
+const BOOK_GOAL = { title: '這個遊戲要做什麼', lines: [
+  '你死了，被拉進「結算塔」。目標：<b>一層一層往上打，爬到第 10 層打倒魔王</b>，拿回你簽下的合約。',
+  '一世是十層。全隊倒下這一世就結束，但<b>死亡不是結束</b>：等級、裝備、記憶碎片都會留著，轉生成別的神魔再爬一次，一次比一次強。',
+  '流程：轉生櫃台選路和神魔 → 爬塔打仗 → 每層撿裝備、選岔路 → 倒下或爬到頂 → 回終端花碎片變強 → 再轉生。',
+] };
+const BOOK_BATTLE = { title: '戰鬥：一筆紅線', lines: [
+  '三位神魔輪流上場，每次只動一位，<b>腳下有金色光圈</b>的就是現在要出手的人。',
+  '下方<b>四個按鈕</b>是他的四招，按鈕上寫著畫法（直線、衝刺、自由線、折線、畫圈、連點）。灰色寫「Lv 解鎖」的要升級才能用，<b>★</b>是大招。',
+  '從他身上用手指畫，畫完會先預覽打幾下，按<b>出招</b>才算數，不滿意按<b>重畫</b>。不會畫就按左下的<b>「怎麼畫」</b>。',
+  '三位都出手後敵人才行動。被盯上的神魔頭上有紅色驚嘆號；點一下敵人或角色可以看詳細說明。打不到就先按「移動」走近。',
+] };
+
 const Tutorial = {
   seen: null,
   queue: [],
@@ -63,6 +81,26 @@ const Tutorial = {
   },
   save() { try { localStorage.setItem(TIPS_KEY, JSON.stringify(this.seen)); } catch (e) { /* 存不了就算了 */ } },
   reset() { this.seen = {}; this.save(); },
+  // 標題畫面的「新手教學」：先把目標和戰鬥怎麼玩一次講完，所有說明卡都能翻；也可以讓說明卡在遊戲裡再跳一次
+  book() {
+    const order = ['goal', 'battle', 'rebirth', 'soul', 'faded', 'seize', 'sealed', 'terminal', 'debt', 'debtor', 'nature', 'locked'];
+    const pages = order.map((id) => (id === 'goal' ? BOOK_GOAL : id === 'battle' ? BOOK_BATTLE : TIPS[id]));
+    const show = (i) => {
+      const t = pages[i];
+      Redline.showBox(`<div class="tut"><p class="step">新手教學 ${i + 1}/${pages.length}</p><h2>${t.title}</h2>${t.lines.map((l) => `<p>${tidy(l)}</p>`).join('')}</div>
+        <div class="box-foot"><div class="row2"><button class="btn wide bprev"${i ? '' : ' disabled'}>上一頁</button><button class="btn primary wide bnext">${i + 1 < pages.length ? '下一頁' : '看完了'}</button></div>
+        <button class="btn wide breset">關閉，遊戲中再跳一次說明</button><button class="btn wide bclose">關閉</button></div>`);
+      $('.box .bprev').onclick = () => i && show(i - 1);
+      $('.box .bnext').onclick = () => (i + 1 < pages.length ? show(i + 1) : Redline.hideBox());
+      $('.box .bclose').onclick = () => Redline.hideBox();
+      $('.box .breset').onclick = () => {
+        this.reset();
+        try { localStorage.removeItem('rebirth-redline-tut-v1'); } catch (e) { /* 存不了就算了 */ }
+        Redline.hideBox();
+      };
+    };
+    show(0);
+  },
   // 第一次遇到才顯示；同時有好幾張就排隊
   tip(id) {
     this.load();
@@ -77,7 +115,7 @@ const Tutorial = {
     const box = el('div', { class: 'tip-overlay' },
       el('div', { class: 'tip-card' },
         el('div', { class: 'tip-title' }, '新手教學・' + t.title),
-        ...t.lines.map((l) => el('p', {}, l)),
+        ...t.lines.map((l) => el('p', {}, tidy(l))),
         el('button', { class: 'btn primary wide', onclick: () => {
           this.seen[id] = true; this.save();
           box.remove(); this.queue.shift(); this.render();

@@ -1287,15 +1287,14 @@ function start(c) {
     ${kinds.includes('chain') ? '<p class="muted">典獄長每次行動都會先<b>甩出鎖鏈</b>擋在戰場中間。直線和自由線碰到鎖鏈就會被剪斷，畫圈不受影響；典獄長倒下，鎖鏈就消失。</p>' : ''}
     ${kinds.includes('tree') ? '<p class="muted">林投姐每次行動都會先長出樹根。直線和自由線碰到<b>樹根</b>（咖啡色、長葉子）就會被剪斷，畫圈不受影響。</p>' : ''}
     ${kinds.includes('water') ? '<p class="muted">水鬼每次行動都會先潑出水窪。近身招式的線碰到<b>水窪</b>（藍色一灘水）就會被剪斷，遠程招不受影響。</p>' : ''}
-    <button class="btn primary wide ok">開始</button>`);
+    <div class="box-foot"><button class="btn primary wide ok">開始</button></div>`);
   $('.box .ok').onclick = hideBox;
   tutIntro();
   if (foes.some((e) => e.key === 'debtor')) lesson('debtor');
   if (c.gearButton) {
     const b = Object.assign(document.createElement('button'), { className: 'btn wide', textContent: '整理裝備' });
-    b.style.marginTop = '8px';
     b.onclick = () => c.gearButton();
-    $('.box').appendChild(b);
+    ($('.box .box-foot') || $('.box')).appendChild(b);
   }
 }
 
@@ -1410,7 +1409,7 @@ const cutters = () => (hero().noCut ? [] : chains.filter((c) => !c.owner.dead &&
 const hero = () => heroes && heroes[who];
 const skill = () => hero().skills[skillIdx];
 const inkMax = () => Math.round(skill().len * run.up.ink * (hero().ink || 1) * (hero().inkBuff || 1) * (wears(hero(), 'ex_wukong') && lineShape(skill()) ? 1.5 : 1) * (1 + gstat(hero(), 'ink') + (hero().kInk || 0)) * curse);
-function clearPath() { path = []; hits = []; hitAt = []; inside = new Set(); zz = new Map(); closed = false; drawing = false; crossMemo = null; updateUi(); }
+function clearPath() { path = []; hits = []; dashMissed = []; hitAt = []; inside = new Set(); zz = new Map(); closed = false; drawing = false; crossMemo = null; updateUi(); }
 
 // ───── 畫線 ─────
 const center = (u) => ({ x: u.x, y: u.y - 46 });
@@ -1466,12 +1465,18 @@ function straight(to) {
   }
   // 衝刺：只砍第一個敵人，線停在他身上
   const first = skill().shape === 'dash' && hits.find((u) => u.side === 'enemy');
+  dashMissed = [];
   if (first) {
+    const before = soulHits();
     const L = along(first);
     hits = hits.filter((u) => u === first || (u.side === 'ally' && along(u) < L));
     path = cutPath(path, L);
+    // 衝刺停在敵人身上：被敵人擋在後面的靈魂救不到，提醒一下
+    const after = soulHits();
+    dashMissed = before.filter((u) => !after.includes(u));
   }
 }
+let dashMissed = [];
 function cutPath(pts, L) {
   const out = [pts[0]];
   for (let i = 1; i < pts.length; i++) {
@@ -2778,6 +2783,8 @@ function wornTag(store, id) {
   return o ? `<span class="worn">✔ 已穿上・${HEROES[o].name}</span>` : '<span class="unworn">背包裡・沒人穿</span>';
 }
 // 剛剛穿上的提示，下一個畫面最上面顯示一次
+// 裝備說明：每一段各自成一塊，手機上斷行才不會只剩一個字掛在下一行
+const gdesc = (d) => `<span class="gd">${String(d).split('<br>').map((x) => `<span>${x}</span>`).join('')}</span>`;
 function flashNote(store) { const n = store.flash; store.flash = ''; return n ? `<p class="worn-flash">${n}</p>` : ''; }
 function putOn(store, h, sl, id) {
   for (const o in store.eq) for (const k in store.eq[o] || {}) if (store.eq[o][k] === id) store.eq[o][k] = null;
@@ -2813,7 +2820,7 @@ function gearPickFor(store, hid, sl, back) {
   const holder = (id) => { const o = wornBy(store, id); if (!o) return null; return o === hid && (store.eq[hid] || {})[sl] === id ? null : o; };
   showBox(`<h2>${HEROES[hid].name}・${EQ_NAME[sl]}</h2>
     ${list.length ? list.map((id) => { const it = GEAR[id], o = holder(id);
-      return `<button class="btn opt gpick gearrow" data-id="${id}" style="border-color:${it.color}">${gicon(id, 40)}<b style="color:${it.color}">${it.n}</b>（${it.rank}・${it.kind}${it.from ? '・' + it.from : ''}）<br>${(store.eq[hid] || {})[sl] === id ? '<span class="worn">✔ 正穿在身上</span>' : o ? `<span class="unworn">${o === hid ? '穿在自己別的格子，點了會移過來' : `在${HEROES[o].name}身上，點了會換過來`}</span>` : '<span class="unworn">背包裡・沒人穿</span>'}<br>${it.d}</button>`; }).join('') : '<p class="muted">倉庫裡沒有這一格能用的裝備。</p>'}
+      return `<button class="btn opt gpick gearrow" data-id="${id}" style="border-color:${it.color}">${gicon(id, 40)}<b style="color:${it.color}">${it.n}</b>（${it.rank}・${it.kind}${it.from ? '・' + it.from : ''}）<br>${(store.eq[hid] || {})[sl] === id ? '<span class="worn">✔ 正穿在身上</span>' : o ? `<span class="unworn">${o === hid ? '穿在自己別的格子，點了會移過來' : `在${HEROES[o].name}身上，點了會換過來`}</span>` : '<span class="unworn">背包裡・沒人穿</span>'}${gdesc(it.d)}</button>`; }).join('') : '<p class="muted">倉庫裡沒有這一格能用的裝備。</p>'}
     <button class="btn opt gpick" data-id="">卸下</button><button class="btn wide gback" style="margin-top:8px">返回</button>`);
   document.querySelectorAll('.box .gpick').forEach((b) => b.onclick = () => {
     const id = b.dataset.id;
@@ -2828,7 +2835,7 @@ function gearOffer(store, ids, title, next, nextText = '繼續') {
   if (!ids.length) return next();
   const forWho = (id) => GEAR[id].own ? HEROES[GEAR[id].own].name + '專屬' : GEAR[id].kind === '神器' ? '神族能用' : '魔族能用';
   showBox(`<h2>${title}</h2><p>選一件帶走：</p>
-    ${ids.map((id) => { const it = GEAR[id]; return `<button class="btn opt gget" data-id="${id}" style="border-color:${it.color}">【${SLOT[it.slot]}】<b style="color:${it.color}">${it.n}</b>（${it.rank}・${it.kind}・${forWho(id)}）<br>${it.d}</button>`; }).join('')}`);
+    ${ids.map((id) => { const it = GEAR[id]; return `<button class="btn opt gget" data-id="${id}" style="border-color:${it.color}">【${SLOT[it.slot]}】<b style="color:${it.color}">${it.n}</b>（${it.rank}・${it.kind}・${forWho(id)}）${gdesc(it.d)}</button>`; }).join('')}`);
   document.querySelectorAll('.box .gget').forEach((b) => b.onclick = () => {
     const id = b.dataset.id; store.bag.push(id); store.save();
     gearGive(store, id, () => gearBox(store, next, nextText));
@@ -2949,8 +2956,8 @@ function gearLoot(store, ids, title, next, fresh = true) {
     <div class="loot-ground${fresh ? '' : ' still'}">${ids.map((id, i) => { const it = GEAR[id]; return `<div class="loot-drop t${it.tier}" style="--c:${it.color};--d:${i * 0.28}s"><i></i>${gicon(id, 34)}</div>`; }).join('')}</div>
     ${best >= 4 ? '<p class="loot-legend">傳說掉落！</p>' : ''}${extra}
     <p class="muted">全部收進背包了（背包 ${store.bag.length}/${BAG_MAX}，裝備永久保留）。點一件直接給人裝上。</p>
-    ${ids.map((id) => { const it = GEAR[id], o = worn(id); return `<button class="btn opt lget gearrow" data-id="${id}" style="border-color:${it.color}">${gicon(id, 40)}【${SLOT[it.slot]}】<b style="color:${it.color}">${it.n}</b>（${it.rank}・${forWho(it)}）<br>${o ? `<span class="worn">✔ 已穿上・${HEROES[o].name}</span>` : '<span class="unworn">背包裡・點一下給人穿</span>'}<br>${it.d}</button>`; }).join('')}
-    <button class="btn wide lbox" style="margin-top:8px">整理裝備</button><button class="btn primary wide lgo" style="margin-top:8px">繼續</button>`);
+    ${ids.map((id) => { const it = GEAR[id], o = worn(id); return `<button class="btn opt lget gearrow" data-id="${id}" style="border-color:${it.color}">${gicon(id, 40)}【${SLOT[it.slot]}】<b style="color:${it.color}">${it.n}</b>（${it.rank}・${forWho(it)}）<br>${o ? `<span class="worn">✔ 已穿上・${HEROES[o].name}</span>` : '<span class="unworn">背包裡・點一下給人穿</span>'}${gdesc(it.d)}</button>`; }).join('')}
+    <div class="box-foot"><div class="row2"><button class="btn wide lbox">整理裝備</button><button class="btn primary wide lgo">繼續</button></div></div>`);
   const again = () => gearLoot(store, ids, title, next, false);
   document.querySelectorAll('.box .lget').forEach((b) => b.onclick = () => gearGive(store, b.dataset.id, again));
   $('.box .lbox').onclick = () => gearBox(store, again, '返回');
@@ -3046,7 +3053,7 @@ const tut = (() => { try { return JSON.parse(localStorage.getItem(TUT_KEY)) || {
 const saveTut = () => { try { localStorage.setItem(TUT_KEY, JSON.stringify(tut)); } catch (e) { /* 存不了就每次都教 */ } };
 const TUT_STEPS = [
   ['輪到誰', '三位神魔輪流上場，每次只動一位。<b>腳下有金色光圈</b>的就是現在要出手的人，下方也會寫「輪到 誰」。'],
-  ['選一招', '下方三個按鈕是他的三招，按鈕上寫著<b>畫法</b>（直線、衝刺、自由線、折線、畫圈、連點），選好後效果寫在按鈕下面。被動、天賦要按名字旁邊的<b>「說明」</b>。'],
+  ['選一招', '下方<b>四個按鈕</b>是他的四招，按鈕上寫著<b>畫法</b>（直線、衝刺、自由線、折線、畫圈、連點），選好後效果寫在按鈕下面。灰色寫「Lv 解鎖」的要升級才能用，<b>★</b>是大招。被動、天賦要按右邊的<b>「說明」</b>。'],
   ['照畫法畫', '在戰場上用手指畫。第一次遇到某種畫法，戰場上會有<b>白色虛線的示範</b>，跟著畫就好；忘了就按左下的<b>「怎麼畫」</b>再看一次。畫完會預覽每個敵人受到多少傷害。'],
   ['出招、看敵人', '滿意就按<b>出招</b>，不滿意按<b>重畫</b>。三位都出手後敵人才行動。被盯上的神魔旁邊有紅色驚嘆號，點一下敵人可以看他這一輪要打誰、打多少。<b>點一下角色或敵人</b>可以看詳細說明。'],
 ];
@@ -3059,8 +3066,7 @@ function tutStep(i) {
   if (i >= TUT_STEPS.length) { tut.intro = true; saveTut(); hideBox(); autoDemo(); return; }
   const [t, d] = TUT_STEPS[i];
   showBox(`<div class="tut"><p class="step">新手教學 ${i + 1}/${TUT_STEPS.length}</p><h2>${t}</h2><p>${d}</p></div>
-    <button class="btn primary wide tnext">${i + 1 < TUT_STEPS.length ? '下一步' : '開始打'}</button>
-    <button class="btn wide tskip">跳過教學</button>`);
+    <div class="box-foot"><div class="row2"><button class="btn wide tskip">跳過教學</button><button class="btn primary wide tnext">${i + 1 < TUT_STEPS.length ? '下一步' : '開始打'}</button></div></div>`);
   $('.box .tnext').onclick = () => tutStep(i + 1);
   $('.box .tskip').onclick = () => tutStep(TUT_STEPS.length);
 }
@@ -3863,30 +3869,98 @@ function drawUnit(u, now) {
     if (!u.dead) statusFx(u, sx, sy, now, statue);
   }
   g.globalAlpha = 1;
-  if (u.dead) return;
-  const top = u.y - (u.side === 'ally' ? ART[u.art].sheets.pose[2] : u.heroArt ? ART[u.heroArt].sheets.pose[2] * REMNANT_SCALE : UNIT_ART[u.sprite][1]) - 12;
-  g.fillStyle = '#000'; g.fillRect(u.x - 30, top - 2, 60, 9);
-  g.fillStyle = u.side === 'ally' ? '#5fd35f' : '#e05050'; g.fillRect(u.x - 29, top - 1, 58 * u.hp / u.maxHp, 7);
-  g.font = 'bold 15px Huninn, sans-serif'; g.textAlign = 'center';
+  if (!u.dead) huds.push({ u });
+}
+
+// 頭上的名字、血條、裝備、狀態：所有角色畫完再一起排，靠邊的往內推、疊在一起的往上錯開，手機上才不會被切掉或被別人的血條蓋住
+let huds = [];
+const HUD_PAD = 6;
+function enemyTags(u) {
+  const held = heroes.filter((h) => h.sealed && h.sealedBy === u).length;
+  return [[held, '魂' + held, '#d0b0ff'], [held && u.fleeIn, `${u.fleeIn}輪後逃走`, '#d0b0ff'], [u.frost, '霜' + u.frost, '#a0e0ff'], [u.red, '緣', '#ff5c8d'], [u.burn, '燒' + u.burn, '#ff8a30'], [u.fear, '懼', '#d0b0ff'], [u.mark, '標', '#e8e8ff'], [u.stone, '石' + u.stone, '#c0c0c0'], [u.lost, '迷' + u.lost, '#ff4050'], [u.exposed, '形', '#ffc040'], [u.mad, '狂' + u.mad, '#3fb8a0'], [u.book, '名', '#8a70ff'], [!u.dead && guardOf(u), '護', '#80c0ff'], [!u.dead && u.charged, '蓄力', '#ffb040']].filter((t) => t[0]);
+}
+function hudBox(hb) {
+  const u = hb.u;
+  if (hb.soul) {
+    g.font = 'bold 16px Huninn, sans-serif';
+    const nw = g.measureText(hb.label).width, top = u.y - 14 - 116;
+    return { ...hb, nw, w: nw + 8, top, y0: top - 17, y1: top + 5, cx: u.x };
+  }
+  const top0 = u.y - (u.side === 'ally' ? ART[u.art].sheets.pose[2] : u.heroArt ? ART[u.heroArt].sheets.pose[2] * REMNANT_SCALE : UNIT_ART[u.sprite][1]) - 12;
+  const name = u.side === 'ally' ? `${u.tag === '前世之影' ? '影・' : ''}${u.name} ${u.hp}` : u.name;
+  g.font = 'bold 16px Huninn, sans-serif';
+  const nw = g.measureText(name).width;
+  const tags = u.side === 'enemy' ? enemyTags(u) : [];
+  const tw = tags.reduce((a, t) => a + t[1].length * 14 + 4, 0);
+  const gw = u.side === 'ally' ? gearOf(u).length * 22 : 0;
+  // 左右各留一格給驚嘆號、盾、資源
+  const side = u.side === 'ally' ? 26 : 0;
+  const w = Math.max(60, nw, tw, gw) + side * 2;
+  const up = u.side === 'ally' && gw ? 48 : 26, down = u.side === 'ally' ? (u.res || u.wine ? 26 : 10) : tags.length ? 26 : 10;
+  return { u, name, tags, nw, w, top: top0, y0: top0 - up, y1: top0 + down, up, down, cx: u.x };
+}
+function layoutHuds() {
+  const boxes = huds.map(hudBox);
+  // 前面（腳比較低）的先排，站後面的被擋到就往上挪
+  boxes.sort((a, b) => b.u.y - a.u.y);
+  const placed = [];
+  for (const bx of boxes) {
+    bx.cx = Math.max(bx.w / 2 + HUD_PAD, Math.min(W - bx.w / 2 - HUD_PAD, bx.u.x));
+    for (let k = 0; k < 8; k++) {
+      const hit = placed.find((o) => Math.abs(o.cx - bx.cx) < (o.w + bx.w) / 2 - 4 && bx.y0 < o.y1 && bx.y1 > o.y0);
+      if (!hit) break;
+      const dy = bx.y1 - hit.y0 + 2;
+      bx.top -= dy; bx.y0 -= dy; bx.y1 -= dy;
+    }
+    // 不要被推出畫面上緣
+    const minY = VIEW_Y + 4;
+    if (bx.y0 < minY) { const d = minY - bx.y0; bx.top += d; bx.y0 += d; bx.y1 += d; }
+    placed.push(bx);
+  }
+  return boxes;
+}
+function drawHuds(now) {
+  if (!huds.length) return;
+  const boxes = layoutHuds();
+  huds = [];
+  for (const bx of boxes) drawHud(bx, now);
+}
+function drawHud(bx, now) {
+  const { u, top, cx } = bx;
+  if (bx.soul) {
+    g.font = 'bold 16px Huninn, sans-serif'; g.textAlign = 'center';
+    g.fillStyle = '#000'; g.fillRect(cx - bx.nw / 2 - 4, top - 16, bx.nw + 8, 20);
+    g.fillStyle = bx.saved ? '#7fe07f' : '#9fd8ff'; g.fillText(bx.label, cx, top);
+    return;
+  }
+  // 被往上推開的標籤，拉一條細線指回本人
+  const natural = u.y - (bx.u.side === 'ally' ? ART[u.art].sheets.pose[2] : u.heroArt ? ART[u.heroArt].sheets.pose[2] * REMNANT_SCALE : UNIT_ART[u.sprite][1]) - 12;
+  if (top < natural - 20 || Math.abs(cx - u.x) > 20) { g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx, top + 8); g.lineTo(u.x, natural + 14); g.stroke(); }
+  g.fillStyle = '#000'; g.fillRect(cx - 30, top - 2, 60, 9);
+  g.fillStyle = u.side === 'ally' ? '#5fd35f' : '#e05050'; g.fillRect(cx - 29, top - 1, 58 * Math.max(0, u.hp) / u.maxHp, 7);
+  g.font = 'bold 16px Huninn, sans-serif'; g.textAlign = 'center';
+  // 名字底下墊一層半透明黑，壓在別人身上也看得清楚
+  g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(cx - bx.nw / 2 - 3, top - 24, bx.nw + 6, 19);
   if (u.side === 'ally') {
-    g.fillStyle = u === hero() ? '#ffe070' : '#fff'; g.fillText(`${u.tag === '前世之影' ? '影・' : ''}${u.name} ${u.hp}`, u.x, top - 8);
-    gearIcons(u, top);
-    if (u.shield) { g.fillStyle = '#ffe070'; g.fillText('盾 ' + u.shield, u.x + 52, top + 6); }
-    if (u.res) { g.fillStyle = u.color; g.fillText(HEROES[u.id].res[0][0] + u.res, u.x - 52, top + 22); }
-    if (u.wine) { g.fillStyle = '#ffb040'; g.fillText('酒', u.x + 52, top + 22); }
+    g.fillStyle = u === hero() ? '#ffe070' : '#fff'; g.fillText(bx.name, cx, top - 9);
+    gearIcons({ ...u, x: cx }, top);
+    const ex = Math.max(bx.nw / 2, 30) + 6;
+    g.textAlign = 'left';
+    if (u.shield) { g.fillStyle = '#ffe070'; g.fillText('盾' + u.shield, cx + ex, top + 6); }
+    g.textAlign = 'right';
+    if (u.res) { g.fillStyle = u.color; g.fillText(HEROES[u.id].res[0][0] + u.res, cx - 8, top + 24); }
+    g.textAlign = 'left';
+    if (u.wine) { g.fillStyle = '#ffb040'; g.fillText('酒', cx + 8, top + 24); }
+    g.textAlign = 'center';
     const aimed = foes.some((e) => !e.dead && !e.frozen && !e.confused && e.intent && (e.intent.all || e.intent.target === u));
-    if (aimed) { g.fillStyle = Math.floor(now / 250) % 2 ? '#ff4050' : '#ffb0b0'; g.fillRect(u.x - 52, top - 26, 6, 16); g.fillRect(u.x - 52, top - 7, 6, 5); }
+    if (aimed) { g.fillStyle = Math.floor(now / 250) % 2 ? '#ff4050' : '#ffb0b0'; g.fillRect(cx - ex - 8, top - 24, 6, 16); g.fillRect(cx - ex - 8, top - 5, 6, 5); }
   } else {
     // 敵人頭上只放本名，要打誰看「說明」
-    g.fillStyle = u.heroArt ? '#c890ff' : u.affix ? AFFIX[u.affix].c : u.boss ? '#ffb040' : u.elite ? '#ffd080' : '#ff8a8a'; g.fillText(u.name, u.x, top - 8);
-  }
-  if (u.side === 'enemy') {
+    g.fillStyle = u.heroArt ? '#c890ff' : u.affix ? AFFIX[u.affix].c : u.boss ? '#ffb040' : u.elite ? '#ffd080' : '#ff8a8a'; g.fillText(bx.name, cx, top - 9);
     // 身上的狀態排成一列小字
-    const held = heroes.filter((h) => h.sealed && h.sealedBy === u).length;
-    const tags = [[held, '魂' + held, '#d0b0ff'], [held && u.fleeIn, `${u.fleeIn}輪後逃走`, '#d0b0ff'], [u.frost, '霜' + u.frost, '#a0e0ff'], [u.red, '緣', '#ff5c8d'], [u.burn, '燒' + u.burn, '#ff8a30'], [u.fear, '懼', '#d0b0ff'], [u.mark, '標', '#e8e8ff'], [u.stone, '石' + u.stone, '#c0c0c0'], [u.lost, '迷' + u.lost, '#ff4050'], [u.exposed, '形', '#ffc040'], [u.mad, '狂' + u.mad, '#3fb8a0'], [u.book, '名', '#8a70ff'], [!u.dead && guardOf(u), '護', '#80c0ff'], [!u.dead && u.charged, '蓄力', '#ffb040']].filter((t) => t[0]);
     g.font = 'bold 13px Huninn, sans-serif'; g.textAlign = 'left';
-    let tx = u.x - tags.reduce((a, t) => a + t[1].length * 14 + 4, 0) / 2;
-    for (const [, t, c] of tags) { g.fillStyle = '#000'; g.fillRect(tx - 1, top + 9, t.length * 14 + 2, 16); g.fillStyle = c; g.fillText(t, tx, top + 22); tx += t.length * 14 + 4; }
+    let tx = cx - bx.tags.reduce((a, t) => a + t[1].length * 14 + 4, 0) / 2;
+    for (const [, t, c] of bx.tags) { g.fillStyle = '#000'; g.fillRect(tx - 1, top + 9, t.length * 14 + 2, 16); g.fillStyle = c; g.fillText(t, tx, top + 22); tx += t.length * 14 + 4; }
     g.textAlign = 'center';
   }
 }
@@ -3993,10 +4067,12 @@ function drawSoul(u, now) {
   const grab = foes.some((e) => !e.dead && e.intent && e.intent.seize === u);
   g.font = 'bold 15px Huninn, sans-serif'; g.textAlign = 'center';
   const label = `${u.name}的靈魂・剩 ${u.soul} 輪`;
-  g.fillStyle = '#000'; g.fillRect(x - label.length * 8 - 4, y - 132, label.length * 16 + 8, 20);
-  g.fillStyle = saved ? '#7fe07f' : '#9fd8ff'; g.fillText(label, x, y - 116);
-  if (grab) { g.fillStyle = Math.floor(now / 250) % 2 ? '#d0b0ff' : '#fff'; g.fillText('有怪要來搶！', x, y + 22); }
-  else if (saved) { g.fillStyle = '#7fe07f'; g.fillText('出招就救回', x, y + 22); }
+  // 靠邊的靈魂，字往內推，不要被畫面切掉
+  const sx = Math.max(60, Math.min(W - 60, x));
+  // 頭上的字跟名字血條一起排，不會互相蓋住
+  huds.push({ u, soul: true, label, saved });
+  if (grab) { g.fillStyle = Math.floor(now / 250) % 2 ? '#d0b0ff' : '#fff'; g.fillText('有怪要來搶！', sx, y + 22); }
+  else if (saved) { g.fillStyle = '#7fe07f'; g.fillText('出招就救回', sx, y + 22); }
 }
 
 function render(now) {
@@ -4058,8 +4134,10 @@ function render(now) {
       g.beginPath(); t.pts.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); if (t.loop) g.closePath(); g.stroke();
       g.setLineDash([]); g.globalAlpha = 1;
     }
+    huds = [];
     for (const u of [...heroes, ...foes].sort((a, b) => a.y - b.y)) drawUnit(u, now);
     drawFront(now);
+    drawHuds(now);
     for (const b of bolts) drawBolt(b, now);
     if (path.length > 1) {
       const sk = skill(), col = hero().color, glow = run.glow;
@@ -4214,7 +4292,7 @@ function renderSkills() {
       return;
     }
     b.disabled = cd > 0 || busy;
-    b.innerHTML = `<b>${sk.name}${i === 2 ? '★' : ''}</b><span class="shape">${shapeIcon(sk.shape)}${SHAPE_HINT[sk.shape]}</span>${cd > 0 ? `・還要 ${cd} 輪` : sk.cd ? `・冷卻 ${sk.cd}` : ''}`;
+    b.innerHTML = `<b>${sk.name}${i === 2 ? '★' : ''}</b><span class="shape">${shapeIcon(sk.shape)}${SHAPE_HINT[sk.shape]}</span>${cd > 0 ? `<span class="cd">還要 ${cd} 輪</span>` : sk.cd ? `<span class="cd">冷卻 ${sk.cd}</span>` : ''}`;
     b.onclick = () => { if (busy) return; skillIdx = i; clearPath(); renderSkills(); };
     box.appendChild(b);
   });
@@ -4257,6 +4335,7 @@ function updateUi() {
   else if (!path.length) demo || tip(`<b>${sk.name}</b>（${SHAPES[sk.shape]}）${sk.desc}`);
   else if (hits.length) {
     const tal = talentsHit(), cx = crossings();
+    if (dashMissed.length && !saves.length) return tip(`衝刺會<b>停在第一個敵人身上</b>，擋在後面的${dashMissed.map((u) => u.name).join('、')}的靈魂救不到。想救人，換直線、自由線、折線的招穿過靈魂，或先走到靈魂和敵人中間。`);
     tip(`「${sk.name}」會打 ${results().filter((x) => x.u.side === 'enemy' && x.dmg && !x.cross).length} 下（${new Set(hits.filter((u) => u.side === 'enemy')).size} 個敵人）${tal.length ? `，觸發天賦 <b>${tal.map((t) => t.name + '・' + t.talent.n).join('、')}</b>` : ''}${cx.length ? `，<b>紅線交會 ${cx.length} 處</b>${sk.xc ? `（交會加成 ×${cx.length}：${sk.xc.d}）` : ''}` : ''}。${sk.shape === 'tap' && hits.length < sk.max ? '可以繼續點，' : ''}${saves.length ? `，<b>救回 ${saves.map((u) => u.name).join('、')}</b>` : ''}。滿意就按出招，不滿意按重畫。`);
   }
   else if (saves.length) tip(`這一筆會<b>救回 ${saves.map((u) => u.name).join('、')}</b>（${hero().saveHp ? '回滿生命' : '回一半生命'}）。按出招就救。`);
@@ -4283,7 +4362,7 @@ function renderHelp() {
   <p><b>天賦</b>：線穿過隊友，會發動那位隊友的天賦。<b>紅線交會</b>：同一回合隊友畫過的線會留在地上（淡淡的虛線，換回合就清掉），你的線跟它交叉，交叉點會炸開，附近敵人各受 6 傷害，也會發動那條線主人的天賦。有些招式還有<b>交會加成</b>（寫在招式說明裡），每交會一處效果再加一份，一招最多算 3 處。</p>
   <p>神魔出招時會沿著你畫的線跑過去，最後停在線的終點，所以畫線也是在決定下一輪站哪裡。三位神魔各出一招之後，敵人才一起行動，會走到目標面前打。點一下敵人可以看他這一輪要打誰、打多少，可以先凍住、先打死，或用護盾擋。</p>
   ${heroes.map((u) => { const H = HEROES[u.id]; return H.skills.map((s) => `<p><b>${H.name}・${s.name}</b>（${SHAPES[s.shape]}${s.melee ? '・近身' : ''}${s.cd ? `，冷卻 ${s.cd} 輪` : ''}）：${s.desc}</p>`).join('') + `<p><b>${H.name}・被動・${H.passive.n}</b>：${H.passive.d}</p><p><b>${H.name}・天賦・${H.talent.n}</b>：${H.talent.d}</p>`; }).join('')}
-  <p><b>靈魂</b>：神魔倒下會變成發藍光的靈魂，頭上寫還剩幾輪。其他隊友的線穿過靈魂（畫圈圈住也算），出招就救回來、回一半生命；倒數完沒人救就魂散，這一層不能再上場。會搶魂的敵人會去把靈魂抓走封印（靈魂下面會寫「有怪要來搶！」），2 輪內打倒他就放出來，沒打倒他會帶著靈魂逃走，那位神魔這一世都不能再上場。</p>
+  <p><b>靈魂</b>：神魔倒下會變成發藍光的靈魂，頭上寫還剩幾輪。其他隊友的線穿過靈魂（畫圈圈住也算），出招就救回來、回一半生命。<b>衝刺</b>會停在第一個敵人身上，靈魂要在那個敵人前面才救得到；直線、自由線、折線一路穿過去都算。倒數完沒人救就魂散，這一層不能再上場。會搶魂的敵人會去把靈魂抓走封印（靈魂下面會寫「有怪要來搶！」），2 輪內打倒他就放出來，沒打倒他會帶著靈魂逃走，那位神魔這一世都不能再上場。</p>
   <p><b>因果債</b>：斬殺、吞掉這類直接把敵人帶走的招，每帶走一個欠 1 點債。債太多，追債人會找上門。</p>
   <p><b>精英、魔王</b>的特性寫在每層開場，也可以點他們看。典獄長每次行動都先甩出的鎖鏈會剪斷直線和自由線，畫圈不受影響。</p>
   <p><b>裝備</b>：每位神魔有兵器、衣甲、飾品、法寶各 1 格。每種裝備第一次拿到藍、紫、橘會點亮裝備圖鑑，每 10 格全隊傷害、墨水永久 +1%。神族只能用神器，魔族只能用邪物，專屬兵器只有本人能用。精英層打完可以從三件裡選一件，魔王層有機會掉專屬兵器（試玩版第 1 層也會掉一件）。裝備會改變線的畫法，名字上面的小方塊就是身上的裝備。</p>
