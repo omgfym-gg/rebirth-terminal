@@ -144,7 +144,7 @@ const Game = {
     return {
       n: this.lifeNo, id: hero, H: H ? H.name : '', faith: H ? H.faith : '', form, opening: s.opening,
       last, P: P ? P.name : '', lastFaith: P ? P.faith : '', F: last ? last.floor : 0,
-      died: !!last && last.outcome !== 'victory', D: last ? last.floor + 1 : 0,
+      died: !!last && last.outcome !== 'victory', D: last ? endFloor(last) : 0,
       debt: s.debt, nature: s.nature, best: Math.max(0, ...h.map((r) => r.floor || 0)),
     };
   },
@@ -654,7 +654,7 @@ const Game = {
     }
     if (kind === 'altar') {
       each((hp) => Math.max(1, hp - Math.max(1, Math.floor(hp / 4))));
-      L.up.dmg += 2;
+      L.up.dmg += 2; L.up.altar = (L.up.altar || 0) + 2;
       return go(['大家都割開了手掌，失去四分之一的生命。', '祭壇上的眼睛睜開了一下。這一世每一下傷害 +2。']);
     }
     if (kind === 'chest') {
@@ -689,7 +689,7 @@ const Game = {
     const H = HEROES[L.hero], lv = this.lvOf(L.hero).lv;
     const record = {
       life: this.lifeNo, form: L.form, hero: L.hero, level: lv, gear: this.eqOf(L.hero),
-      party: L.party.map((m) => m.id), floor: L.floor, kills: L.kills, outcome, cause,
+      party: L.party.map((m) => m.id), floor: L.floor, kills: L.kills, outcome, cause, at: endFloor({ floor: L.floor, outcome }),
     };
     s.history.push(record);
     L.alive = false;
@@ -707,9 +707,9 @@ const Game = {
     const lines = [
       `第 ${n} 世・因果紀錄`,
       `形態：${FORMS[L.form].name}　今世：${H.name} Lv.${lv}`,
-      `爬到：第 ${L.floor} 層（共 ${LIFE_FLOORS} 層）　擊倒：${L.kills}`,
-      cause ? `倒在：${cause}` : '死因：天年已盡',
-      outcome === 'victory' ? '你壽終正寢。' : (Tale.fall(s, { ...this.taleCtx(L.hero, L.form), D: L.floor + 1 }) || '全隊倒下。手腕上的紅線一緊，把你的靈魂拉回了塔底。'),
+      outcome === 'victory' ? `爬完：全部 ${LIFE_FLOORS} 層　擊倒：${L.kills}` : `倒在：第 ${record.at} 層（共 ${LIFE_FLOORS} 層，前 ${L.floor} 層已突破）　擊倒：${L.kills}`,
+      outcome === 'victory' ? '死因：天年已盡' : '死因：全隊倒下',
+      outcome === 'victory' ? '你壽終正寢。' : (Tale.fall(s, { ...this.taleCtx(L.hero, L.form), D: record.at }) || '全隊倒下。手腕上的紅線一緊，把你的靈魂拉回了塔底。'),
       `獲得記憶碎片 ${frag}。`,
       ...(paid ? [`壽終正寢，因果債 -${paid}。`] : []),
       `${H.name}會以「前世之影」的身分，在之後的轉生陪著你。`,
@@ -844,7 +844,7 @@ const Game = {
     const list = el('div', { class: 'history' });
     if (!s.history.length) list.append(el('div', { class: 'muted' }, '還沒有。'));
     for (const h of [...s.history].reverse()) {
-      list.append(el('div', {}, corrupt(`第 ${h.life} 世：${FORMS[h.form].name}・${HEROES[h.hero] ? HEROES[h.hero].name : '？'} Lv.${h.level}・第 ${h.floor} 層・${outcomeLabel(h.outcome)}`, this.glitch - 3)));
+      list.append(el('div', {}, corrupt(`第 ${h.life} 世：${FORMS[h.form].name}・${HEROES[h.hero] ? HEROES[h.hero].name : '？'} Lv.${h.level}・${h.outcome === 'victory' ? `爬完 ${h.floor} 層・壽終正寢` : `倒在第 ${endFloor(h)} 層`}`, this.glitch - 3)));
     }
     root.append(list);
     root.append(el('button', { class: 'btn primary wide', onclick: () => this.showRebirth() }, '前往轉生櫃台'));
@@ -873,6 +873,8 @@ function natureBar(n) {
     el('div', { class: 'muted small-note' }, '細線：±20 鎖路、±30 有加成'));
 }
 function natureLabel(n) { return n <= -30 ? '秩序' : n >= 30 ? '混沌' : n < 0 ? '偏秩序' : n > 0 ? '偏混沌' : '中立'; }
+// 一世結束在哪一層：全隊倒下＝倒下的那一層（突破數＋1），壽終正寢＝爬完的那一層。結算、大廳、對話都用這個
+function endFloor(r) { return r.at || (r.outcome === 'victory' ? r.floor : r.floor + 1); }
 function outcomeLabel(o) { return { faded: '全隊倒下', victory: '壽終正寢' }[o] || o; }
 
 const SHAPE_NAMES = { line: '直線', dash: '衝刺', free: '自由線', zigzag: '折線', circle: '畫圈', tap: '連點' };

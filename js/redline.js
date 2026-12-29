@@ -1595,29 +1595,64 @@ cv.addEventListener('pointerup', (ev) => {
 });
 cv.addEventListener('pointercancel', () => { endDraw(); pressEnd(); });
 
+// 狀態名稱：預覽拆項時用來說明「因為敵人身上有什麼，所以多打」
+const STATUS_N = [['confused', '錯亂'], ['fear', '恐懼'], ['burn', '燃燒'], ['frozen', '凍住'], ['frost', '霜'], ['mark', '標記'], ['exposed', '現形'], ['mad', '瘋狂'], ['lost', '迷途'], ['book', '生死簿'], ['red', '紅線'], ['stone', '石化']];
+// 預覽和出招用同一份結果：每一下都記著傷害怎麼來的（parts），出招時直接照這個數字打，不再另外加減
 function results() {
   const h = hero(), en = hits.filter((u) => u.side === 'enemy'), al = hits.filter((u) => u.side === 'ally');
-  const bonus = run.up.dmg + (h.wine || 0);
-  let res = skill().run(en, al, h).map((s) => (s.dmg ? { ...s, dmg: s.dmg + bonus } : s));
-  if (h.mod) res = res.map((s) => h.mod(h, s));
-  for (const p of h.perks) if (p.mod) res = res.map((s) => p.mod(h, s, skillIdx));
+  // 記帳：每一步之後，傷害和帳不合的差額記在這一步的名字下
+  const book = (label) => { res = res.map((s) => {
+    if (!s.dmg && !(s.parts && s.parts.length)) return s;
+    const sum = (s.parts || []).reduce((a, p) => a + p[1], 0), d = (s.dmg || 0) - sum;
+    return d ? { ...s, parts: [...(s.parts || []), [typeof label === 'function' ? label(s) : label, d]] } : s;
+  }); };
+  let res = skill().run(en, al, h);
+  // 基礎傷害裡因為敵人狀態多出來的部分（例如錯亂中的改受 13），拆成「錯亂 +5」
+  const plainU = new Map(en.map((u) => [u, Object.assign(Object.create(u), Object.fromEntries(STATUS_N.map(([k]) => [k, typeof u[k] === 'number' ? 0 : false])))]));
+  let plain = null;
+  try { plain = skill().run(en.map((u) => plainU.get(u)), al, h); } catch (e) { plain = null; }
+  res = res.map((s, i) => {
+    if (!s.dmg || s.u.side !== 'enemy') return s;
+    const p = plain && plain.length === res.length && plain[i] && plain[i].u === plainU.get(s.u) ? plain[i].dmg || 0 : s.dmg;
+    const d = s.dmg - p, why = STATUS_N.filter(([k]) => s.u[k]).map(([, n]) => n).join('、') || '狀態';
+    return { ...s, parts: d && p ? [['基礎', p], [why, d]] : [['基礎', s.dmg]] };
+  });
+  const altar = Math.min(run.up.altar || 0, run.up.dmg);
+  if (run.up.dmg - altar) { res = res.map((s) => (s.dmg ? { ...s, dmg: s.dmg + run.up.dmg - altar } : s)); book('前世強化'); }
+  if (altar) { res = res.map((s) => (s.dmg ? { ...s, dmg: s.dmg + altar } : s)); book('血祭壇'); }
+  if (h.wine) { res = res.map((s) => (s.dmg ? { ...s, dmg: s.dmg + h.wine } : s)); book('酒'); }
+  if (h.mod) { res = res.map((s) => h.mod(h, s)); book(h.passive ? h.passive.n : '被動'); }
+  for (const p of h.perks) if (p.mod) { res = res.map((s) => p.mod(h, s, skillIdx)); book(p.n || '強化'); }
   // 七日之期：被標記的敵人每一下 +2
-  res = res.map((s) => (s.dmg && s.u.mark ? { ...s, dmg: s.dmg + run.markDmg } : s));
+  res = res.map((s) => (s.dmg && s.u.mark ? { ...s, dmg: s.dmg + run.markDmg } : s)); book('標記');
   // 火眼金睛：現出原形的敵人每一下 +3
-  res = res.map((s) => (s.dmg && s.u.exposed ? { ...s, dmg: s.dmg + run.exposeDmg } : s));
-  for (const x of heroes) if (!x.dead) for (const p of x.perks) if (p.aura) res = res.map(p.aura);
-  if (h.post) res = h.post(h, res);
+  res = res.map((s) => (s.dmg && s.u.exposed ? { ...s, dmg: s.dmg + run.exposeDmg } : s)); book('現形');
+  for (const x of heroes) if (!x.dead) for (const p of x.perks) if (p.aura) { res = res.map(p.aura); book(p.n || x.name); }
+  if (h.post) { res = h.post(h, res); book(h.passive ? h.passive.n : '被動'); }
   const xn = crossings().length;
-  if (xn && skill().xc) res = skill().xc.fx(res, xn, h, en, al);
-  res = gearResults(h, res);
-  res = res.map(foeMod);
-  if (h.dmgMul !== 1) res = res.map((s) => (s.dmg && s.u.side === 'enemy' ? { ...s, dmg: Math.round(s.dmg * h.dmgMul) } : s));
+  if (xn && skill().xc) { res = skill().xc.fx(res, xn, h, en, al); book('交會加成'); }
+  res = gearResults(h, res); book('裝備');
+  res = res.map(foeMod); book((s) => s.nope || (s.half ? '只吃一半' : '敵人特性'));
+  // 屠魔詞綴：打精英、魔王（出招打中的那一下才算）
+  const el = gstat(h, 'elite');
+  if (el) { res = res.map((s) => (s.dmg && s.u.side === 'enemy' && s.u.elite ? { ...s, dmg: Math.round(s.dmg * (1 + el)) } : s)); book('屠魔'); }
+  if (h.dmgMul !== 1) { res = res.map((s) => (s.dmg && s.u.side === 'enemy' ? { ...s, dmg: Math.round(s.dmg * h.dmgMul) } : s)); book('圖鑑'); }
   // 硬殼：每一下少受幾點傷害（最少 1）
-  res = res.map((s) => (s.dmg && s.u.armor ? { ...s, dmg: Math.max(1, s.dmg - s.u.armor) } : s));
+  res = res.map((s) => (s.dmg && s.u.armor ? { ...s, dmg: Math.max(1, s.dmg - s.u.armor) } : s)); book('硬殼');
+  // 護衛：被護著的敵人少受四成
+  res = res.map((s) => (s.dmg && guardOf(s.u) ? { ...s, dmg: Math.max(1, Math.ceil(s.dmg * 0.6)), guarded: true } : s)); book('護衛');
+  // 人面犬這種會閃的：第一下一定閃開
+  const dodged = new Set();
+  res = res.map((s) => { if (!s.dmg || !s.u.dodge || s.u.dodged || dodged.has(s.u)) return s; dodged.add(s.u); return { ...s, dmg: 0, dodge: true, parts: [['閃開', 0]] }; });
   // 紅線交會：交叉點附近的敵人各受 6 傷害
-  for (const c of crossings()) for (const e of foes) if (!e.dead && dist(center(e), c) < 90) res.push({ u: e, dmg: 6, cross: c });
-  return res;
+  for (const c of crossings()) for (const e of foes) if (!e.dead && dist(center(e), c) < 90) res.push({ u: e, dmg: 6, cross: c, parts: [['紅線交會', 6]] });
+  // 詞綴「交會」：交叉點再炸一圈
+  const xb = gstat(h, 'xboom');
+  if (xb) for (const c of crossings()) for (const e of foes) if (!e.dead && dist(center(e), c) < 130) res.push({ u: e, dmg: xb, cross: c, xboom: true, parts: [['交會爆炸', xb]] });
+  return res.map((s) => ({ ...s, pre: true }));
 }
+// 一下的拆項文字：「基礎 8＋錯亂 5＋血祭壇 2」
+const partsText = (s) => (s.parts || []).filter((p) => p[1] || p[0] === '閃開').map(([n, v], i) => (n === '閃開' ? '閃開' : `${i ? (v < 0 ? '−' : '＋') : ''}${n} ${Math.abs(v)}`)).join('');
 
 // 敵人特性改傷害：吊死鬼、天邪鬼、姑獲鳥、杜拉漢；餓鬼不吃狀態
 function foeMod(s) {
@@ -1738,7 +1773,7 @@ async function go() {
     for (const st of steps.filter((x) => x.cross === c)) apply(st);
     // 詞綴「交會」：交叉點再炸一圈
     const xb = gstat(h, 'xboom');
-    if (xb) { fxPush({ type: 'ring', x: c.x, y: c.y, color: '#ff9a30', dur: 700 }); for (const e of foes) if (!e.dead && dist(center(e), c) < 130) apply({ u: e, dmg: xb, cross: c }); }
+    if (xb) fxPush({ type: 'ring', x: c.x, y: c.y, color: '#ff9a30', dur: 700 });
     await wait(250);
   }
   for (const st of self) apply(st);
@@ -1859,7 +1894,9 @@ function apply(s) {
   const u = s.u;
   if (u.dead) return;
   if (s.nope) float(u, s.nope, '#c0c0c0');
-  if (s.dmg && u.dodge && !u.dodged) { u.dodged = true; float(u, '閃開', '#c0c0c0'); s = { ...s, dmg: 0 }; }
+  // 出招的每一下（pre）在預覽時就把閃開、護衛、屠魔算好了，這裡照數字打，預覽多少就是多少
+  if (s.pre) { if (s.dodge && u.dodge && !u.dodged) { u.dodged = true; float(u, '閃開', '#c0c0c0'); } }
+  else if (s.dmg && u.dodge && !u.dodged) { u.dodged = true; float(u, '閃開', '#c0c0c0'); s = { ...s, dmg: 0 }; }
   if (s.red && !u.red) { u.red = true; setTimeout(() => float(u, '紅線', '#ff5c8d', 18), 120); }
   if (s.dmg && casting && u.side === 'enemy' && !s.shared && !s.linked && !s.cross) s = gearRoll(s);
   if (s.dmg && u.side === 'enemy' && !s.shared && !s.linked && !s.cross) {
@@ -1869,7 +1906,8 @@ function apply(s) {
     const v = Math.floor(s.dmg / 2);
     if (u.red && v > 0) for (const o of foes) if (o !== u && o.red && !o.dead) setTimeout(() => { fxPush({ type: 'thread', a: center(u), b: center(o), dur: 500 }); apply({ u: o, dmg: v, shared: true, linked: true }); }, 200);
   }
-  if (s.dmg && guardOf(u)) { const g0 = guardOf(u); s = { ...s, dmg: Math.max(1, Math.ceil(s.dmg * 0.6)) }; fxPush({ type: 'thread', a: center(g0), b: center(u), dur: 300 }); }
+  if (s.dmg && s.pre && s.guarded && guardOf(u)) fxPush({ type: 'thread', a: center(guardOf(u)), b: center(u), dur: 300 });
+  if (s.dmg && !s.pre && guardOf(u)) { const g0 = guardOf(u); s = { ...s, dmg: Math.max(1, Math.ceil(s.dmg * 0.6)) }; fxPush({ type: 'thread', a: center(g0), b: center(u), dur: 300 }); }
   if (s.dmg) {
     u.hp -= s.dmg; u.flash = performance.now() + 200;
     const heavy = s.dmg >= 15, kill = u.hp <= 0 && u.side === 'enemy', side = s.shared || s.linked;
@@ -2585,7 +2623,7 @@ function gearOnApply(s) {
 function gearRoll(s) {
   const h = hero();
   let d = s.dmg;
-  if (s.u.elite) d = Math.round(d * (1 + gstat(h, 'elite')));
+  if (s.u.elite && !s.pre) d = Math.round(d * (1 + gstat(h, 'elite')));
   if (Math.random() < gstat(h, 'crit')) { d *= 2; float(s.u, '爆擊', '#ffe070', 22); }
   return d === s.dmg ? s : { ...s, dmg: d };
 }
@@ -2865,7 +2903,7 @@ function codexLight(codex, id) {
 }
 const codexLit = (codex) => codexCells().filter((k) => codex[k]).length;
 const codexBonus = (codex) => Math.floor(codexLit(codex) / 10) / 100;
-const codexLabel = (codex) => { const n = codexLit(codex); return `裝備圖鑑 ${n}/${codexCells().length}・全隊傷害、墨水 +${Math.round(codexBonus(codex) * 100)}%（再 ${10 - n % 10} 格 +1%）`; };
+const codexLabel = (codex) => { const n = codexLit(codex); return `裝備圖鑑 ${n}/${codexCells().length} 格・全隊傷害、墨水 +${Math.round(codexBonus(codex) * 100)}%（再 ${10 - n % 10} 格 +1%）・只收藍紫橘，每種每色第一次拿到才亮一格`; };
 function codexBox(codex, back) {
   const groups = [];
   for (const k of ['神器', '邪物']) for (const sl of Object.keys(SLOT)) groups.push([`${k}・${SLOT[sl]}`, (it) => it.kind === k && it.slot === sl && !it.own]);
@@ -2929,7 +2967,12 @@ function gearLoot(store, ids, title, next, fresh = true) {
   if (fresh) {
     for (const id of ids) if (!store.bag.includes(id)) store.bag.push(id);
     const lit = store.codex ? ids.filter((id) => codexLight(store.codex, id)) : [];
-    if (lit.length) extra += `<p class="loot-legend">圖鑑點亮 ${lit.length} 格！${codexLabel(store.codex)}</p>`;
+    if (store.codex) {
+      // 為什麼掉了幾件、圖鑑只亮幾格：白、綠不收錄；同一種同一色只算第一次
+      const low = ids.filter((id) => GEAR[id] && GEAR[id].tier < 2).length, dup = ids.length - low - lit.length;
+      const why = [low ? `${low} 件白、綠不收錄` : '', dup ? `${dup} 件同款同色已經收錄過` : ''].filter(Boolean).join('、');
+      extra += `<p class="${lit.length ? 'loot-legend' : 'muted'}">${lit.length ? `圖鑑點亮 ${lit.length} 格！` : '圖鑑沒有新的一格。'}${why ? `（${why}）` : ''}<br><small>${codexLabel(store.codex)}</small></p>`;
+    }
     // 背包超過 30 件：自動拆掉沒穿的白、綠、藍裝（最差的先拆），紫、橘不會自動拆
     if (store.bag.length > BAG_MAX && store.toss) {
       const worn = new Set(Object.values(store.eq).flatMap((e) => Object.values(e || {})));
@@ -3865,8 +3908,17 @@ function drawUnit(u, now) {
   g.globalAlpha = 1;
   if (u.dead) return;
   const top = u.y - (u.side === 'ally' ? ART[u.art].sheets.pose[2] : u.heroArt ? ART[u.heroArt].sheets.pose[2] * REMNANT_SCALE : UNIT_ART[u.sprite][1]) - 12;
-  g.fillStyle = '#000'; g.fillRect(u.x - 30, top - 2, 60, 9);
-  g.fillStyle = u.side === 'ally' ? '#5fd35f' : '#e05050'; g.fillRect(u.x - 29, top - 1, 58 * u.hp / u.maxHp, 7);
+  if (u.side === 'ally') {
+    g.fillStyle = '#000'; g.fillRect(u.x - 30, top - 2, 60, 9);
+    g.fillStyle = '#5fd35f'; g.fillRect(u.x - 29, top - 1, 58 * u.hp / u.maxHp, 7);
+  } else {
+    // 敵人血條比較寬，上面固定寫「目前/上限」
+    g.fillStyle = '#000'; g.fillRect(u.x - 36, top - 4, 72, 15);
+    g.fillStyle = '#5a1818'; g.fillRect(u.x - 35, top - 3, 70, 13);
+    g.fillStyle = '#e05050'; g.fillRect(u.x - 35, top - 3, 70 * Math.max(0, u.hp) / u.maxHp, 13);
+    g.font = 'bold 12px Huninn, sans-serif'; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = '#000';
+    const ht = `${Math.max(0, u.hp)}/${u.maxHp}`; g.strokeText(ht, u.x, top + 8); g.fillStyle = '#fff'; g.fillText(ht, u.x, top + 8);
+  }
   g.font = 'bold 15px Huninn, sans-serif'; g.textAlign = 'center';
   if (u.side === 'ally') {
     g.fillStyle = u === hero() ? '#ffe070' : '#fff'; g.fillText(`${u.tag === '前世之影' ? '影・' : ''}${u.name} ${u.hp}`, u.x, top - 8);
@@ -3886,7 +3938,7 @@ function drawUnit(u, now) {
     const tags = [[held, '魂' + held, '#d0b0ff'], [held && u.fleeIn, `${u.fleeIn}輪後逃走`, '#d0b0ff'], [u.frost, '霜' + u.frost, '#a0e0ff'], [u.red, '緣', '#ff5c8d'], [u.burn, '燒' + u.burn, '#ff8a30'], [u.fear, '懼', '#d0b0ff'], [u.mark, '標', '#e8e8ff'], [u.stone, '石' + u.stone, '#c0c0c0'], [u.lost, '迷' + u.lost, '#ff4050'], [u.exposed, '形', '#ffc040'], [u.mad, '狂' + u.mad, '#3fb8a0'], [u.book, '名', '#8a70ff'], [!u.dead && guardOf(u), '護', '#80c0ff'], [!u.dead && u.charged, '蓄力', '#ffb040']].filter((t) => t[0]);
     g.font = 'bold 13px Huninn, sans-serif'; g.textAlign = 'left';
     let tx = u.x - tags.reduce((a, t) => a + t[1].length * 14 + 4, 0) / 2;
-    for (const [, t, c] of tags) { g.fillStyle = '#000'; g.fillRect(tx - 1, top + 9, t.length * 14 + 2, 16); g.fillStyle = c; g.fillText(t, tx, top + 22); tx += t.length * 14 + 4; }
+    for (const [, t, c] of tags) { g.fillStyle = '#000'; g.fillRect(tx - 1, top + 13, t.length * 14 + 2, 16); g.fillStyle = c; g.fillText(t, tx, top + 26); tx += t.length * 14 + 4; }
     g.textAlign = 'center';
   }
 }
@@ -4119,7 +4171,7 @@ function render(now) {
         g.font = 'bold 18px Huninn, sans-serif'; g.textAlign = 'center';
         g.fillStyle = '#000'; g.fillText(t, c.x + 1, c.y + 23);
         g.fillStyle = b.dmg ? '#ffe070' : '#7fe07f'; g.fillText(t, c.x, c.y + 22);
-        if ((freeShape(skill()) || skill().shape === 'tap') && b.n.length) { const lab = b.n.join(','), w = Math.max(26, lab.length * 9 + 10); g.fillStyle = '#000'; g.fillRect(c.x - 36 - w / 2, c.y - 43, w, 26); g.fillStyle = '#ffe070'; g.font = 'bold 15px Huninn, sans-serif'; g.fillText(lab, c.x - 36, c.y - 25); }
+        if ((freeShape(skill()) || skill().shape === 'tap') && b.n.length) { const lab = `第${b.n.join('、')}下`, w = lab.length * 13 + 10; g.fillStyle = '#ffe070'; g.fillRect(c.x - 36 - w / 2, c.y - 43, w, 22); g.fillStyle = '#000'; g.font = 'bold 13px Huninn, sans-serif'; g.fillText(lab, c.x - 36, c.y - 27); }
       }
     }
   }
@@ -4236,6 +4288,21 @@ async function walkTo(p) {
   busy = false; updateUi();
 }
 
+// 預覽拆項：每個敵人會吃到的每一下，傷害怎麼來的（跟出招時打出來的數字是同一份）
+function calcText() {
+  const res = results().filter((x) => x.u.side === 'enemy' && (x.dmg || x.dodge)), us = [...new Set(res.map((x) => x.u))];
+  if (!us.length) return '';
+  const rows = us.map((u) => {
+    const g = new Map();
+    for (const x of res.filter((y) => y.u === u)) { const k = x.dodge ? '閃開' : (x.parts || []).filter((p) => p[1]).length > 1 ? `${x.dmg}（${partsText(x)}）` : x.cross ? `${x.dmg}（${partsText(x)}）` : String(x.dmg); g.set(k, (g.get(k) || 0) + 1); }
+    return `<b>${u.name}</b>：${[...g].map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join('、')}`;
+  });
+  const h = hero(), notes = [];
+  const cr = gstat(h, 'crit'); if (cr) notes.push(`有 ${Math.round(cr * 100)}% 機率爆擊（那一下 ×2），預覽沒算進去`);
+  if (us.some((u) => u.red) && foes.filter((e) => e.red && !e.dead).length > 1) notes.push('綁著紅線的其他敵人，每一下會另外分到一半');
+  if (wears(h, 'ex_yuelao') && us.length > 1) notes.push('姻緣簿綁在一起的敵人，每一下會另外分到一半');
+  return `<div class="calc">${rows.join('<br>')}${notes.length ? `<br><small>${notes.join('；')}。</small>` : ''}</div>`;
+}
 function updateUi() {
   if (!run || !heroes || who < 0) return;
   $('.floor').innerHTML = `第 ${run.floor} 層<small>${THEMES[bgTheme] ? THEMES[bgTheme].name : ''}</small>`;
@@ -4257,7 +4324,7 @@ function updateUi() {
   else if (!path.length) demo || tip(`<b>${sk.name}</b>（${SHAPES[sk.shape]}）${sk.desc}`);
   else if (hits.length) {
     const tal = talentsHit(), cx = crossings();
-    tip(`「${sk.name}」會打 ${results().filter((x) => x.u.side === 'enemy' && x.dmg && !x.cross).length} 下（${new Set(hits.filter((u) => u.side === 'enemy')).size} 個敵人）${tal.length ? `，觸發天賦 <b>${tal.map((t) => t.name + '・' + t.talent.n).join('、')}</b>` : ''}${cx.length ? `，<b>紅線交會 ${cx.length} 處</b>${sk.xc ? `（交會加成 ×${cx.length}：${sk.xc.d}）` : ''}` : ''}。${sk.shape === 'tap' && hits.length < sk.max ? '可以繼續點，' : ''}${saves.length ? `，<b>救回 ${saves.map((u) => u.name).join('、')}</b>` : ''}。滿意就按出招，不滿意按重畫。`);
+    tip(`${calcText()}「${sk.name}」會打 ${results().filter((x) => x.u.side === 'enemy' && x.dmg && !x.cross).length} 下（${new Set(hits.filter((u) => u.side === 'enemy')).size} 個敵人）${tal.length ? `，觸發天賦 <b>${tal.map((t) => t.name + '・' + t.talent.n).join('、')}</b>` : ''}${cx.length ? `，<b>紅線交會 ${cx.length} 處</b>${sk.xc ? `（交會加成 ×${cx.length}：${sk.xc.d}）` : ''}` : ''}。${sk.shape === 'tap' && hits.length < sk.max ? '可以繼續點，' : ''}${saves.length ? `，<b>救回 ${saves.map((u) => u.name).join('、')}</b>` : ''}。滿意就按出招，不滿意按重畫。`);
   }
   else if (saves.length) tip(`這一筆會<b>救回 ${saves.map((u) => u.name).join('、')}</b>（${hero().saveHp ? '回滿生命' : '回一半生命'}）。按出招就救。`);
   else if (path.length > 1) tip(`這條線沒有碰到目標。可以按重畫再來，或按「${passText()}」${passText() === '往前衝' ? '沿著線跑過去，這手不出招' : '把這一手讓給下一位'}。`);
