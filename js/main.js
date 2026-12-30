@@ -180,7 +180,7 @@ const Game = {
   start() {
     this.load();
     // 離開：自動存檔，回來時這一層重打
-    $('#battle .leave').onclick = () => this.ask('離開這一層？', '會自動存檔。回來時這一層從頭重打（敵人重抽），這一層打到一半的進度不會留著。', '離開', () => { Redline.stop(); this.showTitle(); }, '繼續打');
+    $('#battle .leave').onclick = () => this.ask('離開這一層？', '會自動存檔。回來時這一層從頭重打（還是同一批敵人），這一層打到一半的進度不會留著。', '離開', () => { Redline.stop(); this.showTitle(); }, '繼續打');
     this.showTitle();
   },
 
@@ -215,7 +215,7 @@ const Game = {
       const L = s.life, alive = L && L.alive;
       const keep = this.permSummary();
       return this.story([
-        alive ? `新的靈魂：放棄進行中的第 ${this.lifeNo} 世（${HEROES[L.hero] ? HEROES[L.hero].name : ''}，第 ${L.floor} 層），回轉生櫃台重新選。這一世不結算、不算進前世。`
+        alive ? `新的靈魂：放棄進行中的第 ${this.lifeNo} 世（${HEROES[L.hero] ? HEROES[L.hero].name : ''}，第 ${L.floor} 層），回轉生櫃台重新選。這一世不結算、不算進前世，重開後仍是第 ${this.lifeNo} 世。`
           : `新的靈魂：回轉生櫃台重新選第 ${this.lifeNo} 世。`,
         '以下全部保留，不會刪：\n' + keep.map((t) => '・' + t).join('\n'),
       ], null, { speaker: '終端', choices: [
@@ -522,11 +522,14 @@ const Game = {
   },
 
   // 第 10 層魔王：被第三勢力改造過的前任神魔殘骸。借一位不在隊上的神魔的樣子，招式沿用原本三種魔王之一
-  remnant(base) {
+  // pick：重新整理後照存檔重建同一位殘骸（{ id, base }）
+  remnant(base, pick) {
     const inParty = this.save.life.party.map((m) => m.id);
     const ids = Object.keys(HEROES).filter((id) => !inParty.includes(id) && ART[id]);
+    if (pick && HEROES[pick.id] && Redline.FOES[pick.base]) { base = pick.base; ids.length = 0; ids.push(pick.id); }
     if (!ids.length) return base;
     const id = ids[randInt(0, ids.length - 1)], key = 'remnant_' + id, B = Redline.FOES[base];
+    this.save.life.remnantPick = { id, base };
     Redline.FOES[key] = { ...B, name: `前任${HEROES[id].name}・殘骸`, heroArt: id, remnant: true, record: 'remnant', faceL: false,
       d: `魔王。被第三勢力改造過的前任${HEROES[id].name}，只剩殘骸還在守這一層。` + B.d.replace(/^魔王。/, '').replace('無頭騎士，頭顱飄在別的地方', '頭被拆了下來，飄在別的地方').replace('永遠飢餓的雪原巨怪。', '被改造成永遠飢餓的樣子。') };
     return key;
@@ -542,9 +545,21 @@ const Game = {
       s.eq[m.id] = s.eq[m.id] || {}; s.eq[m.id].weapon = id;
     }
     const f = L.floor + 1, kind = floorKind(f);
-    // 中途離開再回來：同一層重打，敵人重抽
+    // 中途離開再回來：同一層重打，敵人照進層時抽到的那一批（存在 L.foes，舊存檔沒有就現抽一次再存）
     const debtor = (L.debtFloors || []).includes(f);
-    const foes = debtor ? ['debtor', ...this.floorFoes(f).slice(0, 3)] : this.floorFoes(f);
+    let foes = L.foes && L.foes.f === f && Array.isArray(L.foes.keys) ? L.foes.keys.slice() : null;
+    if (foes) {
+      const rk = foes.find((k) => /^remnant_/.test(k));
+      if (rk && !Redline.FOES[rk.split('+')[0]]) { const p = L.foes.rem || { id: rk.split('+')[0].slice(8), base: 'wardenX' }; this.remnant(p.base, p); }
+      if (!foes.every((k) => Redline.FOES[k.split('+')[0]])) foes = null;
+    }
+    if (!foes) {
+      delete L.remnantPick;
+      foes = debtor ? ['debtor', ...this.floorFoes(f).slice(0, 3)] : this.floorFoes(f);
+      L.foes = { f, keys: foes.slice(), rem: L.remnantPick };
+      delete L.remnantPick;
+      this.persist();
+    }
     this.floorKeys = foes;
     this.battleMusic = kind === 'boss' || debtor ? 'boss' : 'floor';
     this.show('battle');
